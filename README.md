@@ -3,6 +3,8 @@
 Turns a bill of materials (BOM) into labels for your SMD component boxes, and prints them on a **Phomemo P3100D** Bluetooth label maker with 12 mm continuous tape.
 All labels are printed as one strip, so you only lose the blank tape at the ends once.
 
+![SMD component boxes with printed labels](docs/photo-boxes.jpg)
+
 ![Component labels with cutting lines](docs/screenshot-labels.png)
 
 - Imports BOMs from KiCad, JLCPCB, PCBWay, DigiKey and similar CSV files
@@ -77,7 +79,7 @@ Fragile,"Glass, handle with care",,90,no,Georgia,0,2
 | `copies` | 1 to 99 | 1 |
 
 Columns can be in any order when the first row has these names. Commas, semicolons and tabs all work as separators.
-The first picture shows [components.csv](examples/components.csv).
+The labels in the photo come from [components.csv](examples/components.csv).
 
 ## Before you print
 
