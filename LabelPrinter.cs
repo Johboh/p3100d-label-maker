@@ -10,6 +10,7 @@ using System.Drawing.Text;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -135,6 +136,79 @@ class BtEndPoint : EndPoint
     public override EndPoint Create(SocketAddress sa) { return new BtEndPoint(addr, channel); }
 }
 
+// A printer that was found by a scan, or the one used last time.
+class PrinterId
+{
+    public string Name;
+    public ulong Address;
+
+    public static bool Supported(string name) { return name != null && name.StartsWith("P3100", StringComparison.OrdinalIgnoreCase); }
+    public bool Tested { get { return string.Equals(Name, "P3100D", StringComparison.OrdinalIgnoreCase); } }
+
+    // The end of the address tells two printers of the same model apart.
+    public override string ToString()
+    {
+        return Name + " (" + ((Address >> 8) & 0xFF).ToString("X2") + ":" + (Address & 0xFF).ToString("X2") + ")";
+    }
+
+    public string Save() { return Address.ToString("X12") + " " + Name; }
+    public static PrinterId Load(string t)
+    {
+        ulong a;
+        if (t == null || t.Length < 14 || !ulong.TryParse(t.Substring(0, 12), System.Globalization.NumberStyles.HexNumber, null, out a)) return null;
+        string name = t.Substring(13).Trim();
+        return Supported(name) ? new PrinterId { Name = name, Address = a } : null;
+    }
+}
+
+// Kept per Windows user, outside the program's folder.
+static class Settings
+{
+    public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "P3100DLabelMaker");
+    static string FilePath { get { return Path.Combine(Folder, "settings.txt"); } }
+
+    public static Dictionary<string, string> Load()
+    {
+        var d = new Dictionary<string, string>();
+        try
+        {
+            if (File.Exists(FilePath))
+                foreach (string l in File.ReadAllLines(FilePath))
+                {
+                    int i = l.IndexOf('=');
+                    if (i > 0) d[l.Substring(0, i)] = l.Substring(i + 1);
+                }
+        }
+        catch (Exception) { }
+        return d;
+    }
+
+    public static void Save(Dictionary<string, string> d)
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            var l = new List<string>();
+            foreach (var k in d) l.Add(k.Key + "=" + k.Value);
+            File.WriteAllLines(FilePath, l.ToArray());
+        }
+        catch (Exception) { }
+    }
+}
+
+static class AppInfo
+{
+    public const string Name = "P3100D Label Maker";
+    // build.cmd puts the release version into the program.
+    public static string Version = ReadVersion();
+
+    static string ReadVersion()
+    {
+        var a = (AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(AppInfo).Assembly, typeof(AssemblyInformationalVersionAttribute));
+        return a == null ? "development build" : a.InformationalVersion;
+    }
+}
+
 static class BtFinder
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -158,60 +232,81 @@ static class BtFinder
     [DllImport("bthprops.cpl")]
     static extern bool BluetoothFindDeviceClose(IntPtr h);
 
-    public static ulong Find()
+    // Takes about 8 seconds.
+    public static List<PrinterId> Scan()
     {
+        var found = new List<PrinterId>();
         var p = new SearchParams { Authenticated = 1, Remembered = 1, Unknown = 1, Connected = 1, Inquiry = 1, Timeout = 6 };
         p.Size = Marshal.SizeOf(p);
         var d = new DeviceInfo(); d.Size = Marshal.SizeOf(d);
         IntPtr h = BluetoothFindFirstDevice(ref p, ref d);
-        if (h == IntPtr.Zero) return 0;
+        if (h == IntPtr.Zero) return found;
         try
         {
             do
             {
-                if (d.Name != null && d.Name.StartsWith("P3100", StringComparison.OrdinalIgnoreCase)) return d.Address;
+                ulong address = d.Address;
+                if (PrinterId.Supported(d.Name) && !found.Exists(x => x.Address == address)) found.Add(new PrinterId { Name = d.Name, Address = address });
             } while (BluetoothFindNextDevice(h, ref d));
         }
         finally { BluetoothFindDeviceClose(h); }
-        return 0;
+        return found;
     }
 }
 
 class Printer : IDisposable
 {
-    static string AddressFile { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "printer.txt"); } }
-    Socket s;
+    readonly Socket s;
+    public readonly PrinterId Id;
+    public int Battery { get; private set; }
 
-    public static Printer Open(Action<string> log)
+    // Connects, sends what the phone app sends after connecting, and checks that the printer answers.
+    public Printer(PrinterId id)
     {
-        ulong a = 0;
-        try { if (File.Exists(AddressFile)) a = Convert.ToUInt64(File.ReadAllText(AddressFile).Trim(), 16); }
-        catch (Exception) { a = 0; }
-        if (a != 0)
+        Id = id;
+        s = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3);
+        try
         {
-            log("Connecting...");
-            try { return new Printer(a); } catch (SocketException) { }
+            try { s.Connect(new BtEndPoint(id.Address, 1)); }
+            catch (SocketException)
+            {
+                throw new Exception("The printer does not answer. Is it switched on, and not connected to a phone?");
+            }
+            s.SendTimeout = 30000;
+            foreach (byte[] c in Hello(DateTime.Now)) { Send(c); Thread.Sleep(100); }
+            CheckStatus();
         }
-        log("Searching for the P3100D...");
-        a = BtFinder.Find();
-        if (a == 0) throw new Exception("P3100D not found. Is it switched on, and not connected to your phone?");
-        log("Connecting...");
-        Printer p;
-        try { p = new Printer(a); }
-        catch (SocketException)
-        {
-            throw new Exception("The P3100D does not answer, so nothing was printed. Switch it on, and close the phone app.");
-        }
-        try { File.WriteAllText(AddressFile, a.ToString("X12")); } catch (Exception) { }
-        return p;
+        catch { s.Close(); throw; }
     }
 
-    Printer(ulong address)
+    // False when the printer was switched off or went out of range. Sends nothing.
+    public bool StillConnected()
     {
-        s = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3);
-        try { s.Connect(new BtEndPoint(address, 1)); }
-        catch { s.Close(); throw; }
-        s.SendTimeout = 30000;
+        try
+        {
+            if (!s.Poll(0, SelectMode.SelectRead)) return true;
+            if (s.Available == 0) return false;
+            Drain();
+            return true;
+        }
+        catch (SocketException) { return false; }
+        catch (ObjectDisposedException) { return false; }
+    }
+
+    // Forgets old messages, so that they are not taken for an answer to something newer.
+    void Drain()
+    {
+        var buf = new byte[256];
+        while (s.Available > 0 && s.Receive(buf) > 0) { }
+    }
+
+    int CheckStatus()
+    {
+        byte[] st = Read(2500, b => Reply(b, 0x06) >= 0 && Reply(b, 0x04) >= 0);
+        int tape = Reply(st, 0x06), battery = Reply(st, 0x04);
+        if (tape < 0 || battery < 0) throw new Exception("The printer does not answer as expected. Switch it off and on.");
+        Battery = battery;
+        return tape;
     }
 
     void Send(params byte[] b)
@@ -306,11 +401,11 @@ class Printer : IDisposable
     {
         if (!PrintingAllowed) throw new Exception(LockedText);
         byte[] job = BuildJob(strip);
-        foreach (byte[] c in Hello(DateTime.Now)) { Send(c); Thread.Sleep(100); }
-        byte[] st = Read(2500, b => Reply(b, 0x06) >= 0 && Reply(b, 0x04) >= 0);
-        if (Reply(st, 0x06) < 0 || Reply(st, 0x04) < 0)
-            throw new Exception("The printer does not answer as expected, so nothing was printed. Switch it off and on.");
-        if (Reply(st, 0x06) == 0x88) throw new Exception("The printer reports that it has no tape.");
+        Drain();
+        Send(0x1F, 0x11, 0x08);     // battery
+        Send(0x1F, 0x11, 0x11);     // tape
+        if (CheckStatus() == 0x88) throw new Exception("The printer reports that it has no tape.");
+        Drain();
         log("Printing...");
         Send(job);
         // Measured: about 13 ms per row on longer strips, then a second confirmation after the feed.
@@ -523,8 +618,14 @@ class MainForm : Form
         Dock = DockStyle.Fill, RowHeadersWidth = 30, AllowUserToResizeRows = false, BackgroundColor = SystemColors.Window,
         SelectionMode = DataGridViewSelectionMode.RowHeaderSelect, EditMode = DataGridViewEditMode.EditOnEnter,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize };
-    readonly NumericUpDown gap = new NumericUpDown { Minimum = 0, Maximum = 50, Value = 10, Width = 60 };
-    readonly CheckBox cutLines = new CheckBox { Text = "Cutting lines", AutoSize = true };
+    readonly ComboBox printers = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
+    readonly Button scan = new Button { Text = "Scan", AutoSize = true };
+    readonly Button connect = new Button { Text = "Connect", AutoSize = true };
+    readonly Label dot = new Label { Text = "\u25CF", AutoSize = true, Margin = new Padding(8, 0, 0, 0) };
+    readonly Label connection = new Label { AutoSize = true };
+    readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 2000 };
+    readonly NumericUpDown gap = new NumericUpDown { Minimum = 0, Maximum = 50, Value = 2, Width = 60 };
+    readonly CheckBox cutLines = new CheckBox { Text = "Cutting lines", AutoSize = true, Checked = true };
     readonly PreviewPanel preview = new PreviewPanel { Dock = DockStyle.Fill, BackColor = Color.Gainsboro };
     readonly HScrollBar scroll = new HScrollBar { Dock = DockStyle.Bottom };
     readonly Button print = new Button { Text = "Print", Width = 120, Height = 36 };
@@ -536,15 +637,20 @@ class MainForm : Form
     int[] offsets = new int[0];
     int total;
     bool loading, printing;
+    string busy;                                    // "Scanning..." and so on, or null
+    Printer printer;                                // the open connection, or null
+    public Func<string, bool> Confirm;              // asks a yes/no question
     public string LastResult;                       // set when a print job ends
 
     public MainForm()
     {
-        Text = "Label printer - P3100D, 12 mm";
+        Text = AppInfo.Name + " " + AppInfo.Version;
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
+        Confirm = q => MessageBox.Show(this, q, AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(860, 520);
-        MinimumSize = new Size(720, 420);
+        ClientSize = new Size(860, 560);
+        MinimumSize = new Size(720, 460);
         StartPosition = FormStartPosition.CenterScreen;
 
         for (int i = 1; i <= 3; i++) grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "line" + i, HeaderText = "Line " + i, FillWeight = 100 });
@@ -559,8 +665,9 @@ class MainForm : Form
 
         LoadSettings();
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(10) };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(10) };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -568,6 +675,7 @@ class MainForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var view = new Panel { Dock = DockStyle.Fill };
         view.Controls.Add(preview); view.Controls.Add(scroll);
+        layout.Controls.Add(Row(Cap("Printer"), printers, scan, connect, dot, connection));
         layout.Controls.Add(Row(Btn("Import CSV...", ImportClick), Btn("Save CSV...", SaveClick), Btn("Add label", AddClick),
                                 Btn("Duplicate", DuplicateClick), Btn("Remove", RemoveClick), Btn("Clear all", ClearClick)));
         layout.Controls.Add(grid);
@@ -599,7 +707,18 @@ class MainForm : Form
         preview.Resize += delegate { SetScroll(); };
         scroll.ValueChanged += delegate { preview.Invalidate(); };
         print.Click += delegate { StartPrint(); };
-        FormClosing += delegate(object o, FormClosingEventArgs e) { e.Cancel = false; };   // an invalid cell must not block closing
+        scan.Click += delegate { StartScan(); };
+        connect.Click += delegate { if (printer != null) Disconnect("Disconnected"); else StartConnect(null); };
+        printers.SelectedIndexChanged += delegate { ShowConnection(null); SaveSettings(); };
+        watch.Tick += delegate { if (printer != null && busy == null && !printer.StillConnected()) Disconnect("The printer disconnected"); };
+        watch.Start();
+        FormClosing += delegate(object o, FormClosingEventArgs e)
+        {
+            // Stopping in the middle of a job could leave the printer waiting or feeding.
+            e.Cancel = printing && !Confirm("A print is still running, and stopping now could waste tape. Close anyway?");
+            if (!e.Cancel) { watch.Stop(); if (printer != null) printer.Dispose(); }
+        };
+        ShowConnection(null);
 
         AddLabels(new[] { new LabelOptions { Text = "Hello" } });
     }
@@ -776,8 +895,8 @@ class MainForm : Form
         foreach (var old in cache) if (!next.ContainsKey(old.Key)) old.Value.Dispose();
         cache = next; labels = list; labelRow = rows;
         offsets = Strip.Offsets(labels, (int)gap.Value, out total);
-        print.Enabled = Printer.PrintingAllowed && !printing && error == null && labels.Count > 0 && total <= Strip.MaxRows;
-        if (!printing) status.Text = error ?? Summary();
+        print.Enabled = Printer.PrintingAllowed && busy == null && error == null && labels.Count > 0 && total <= Strip.MaxRows;
+        status.Text = error ?? Summary();
         SetScroll();
         preview.Invalidate();
     }
@@ -785,7 +904,7 @@ class MainForm : Form
     string Summary()
     {
         if (labels.Count == 0) return "No labels";
-        string s = (Printer.PrintingAllowed ? "" : "PRINTING LOCKED. ") + labels.Count + (labels.Count == 1 ? " label, " : " labels, ") + (total / LabelRenderer.DotsPerMm / 10).ToString("0.0") + " cm, plus about 5 cm of blank ends";
+        string s = (Printer.PrintingAllowed ? "" : "PRINTING LOCKED. ") + labels.Count + (labels.Count == 1 ? " label, " : " labels, ") + (total / LabelRenderer.DotsPerMm / 10).ToString("0.0") + " cm, plus about " + BlankEndsCm + " cm of blank ends";
         return total > Strip.MaxRows ? s + " - too long, the limit is 7.9 m per print" : s;
     }
 
@@ -829,32 +948,126 @@ class MainForm : Form
         }
     }
 
+    // ---- connection ----
+
+    public void ShowPrinters(List<PrinterId> found)
+    {
+        PrinterId old = printers.SelectedItem as PrinterId;
+        printers.Items.Clear();
+        foreach (var p in found) printers.Items.Add(p);
+        int i = old == null ? -1 : found.FindIndex(p => p.Address == old.Address);
+        if (i >= 0 || found.Count == 1) printers.SelectedIndex = Math.Max(i, 0);
+        ShowConnection(found.Count > 1 && i < 0 ? found.Count + " printers found - pick one" : null);
+    }
+
+    public void ShowConnection(string message)
+    {
+        bool idle = busy == null;
+        printers.Enabled = scan.Enabled = idle && printer == null;
+        connect.Enabled = idle && (printer != null || printers.SelectedItem != null);
+        connect.Text = printer != null ? "Disconnect" : "Connect";
+        dot.ForeColor = printer != null ? Color.ForestGreen : idle ? Color.Gray : Color.DarkOrange;
+        connection.Text = busy ?? (printer != null ? "Connected, battery " + printer.Battery + "%"
+            : message ?? (printers.SelectedItem == null ? "Click Scan to find your printer" : "Not connected"));
+    }
+
+    // Runs slow work outside the window's thread. done gets the error, or null.
+    void Work(string what, Action work, Action<Exception> done)
+    {
+        busy = what;
+        print.Enabled = false;
+        ShowConnection(null);
+        var t = new Thread(delegate()
+        {
+            Exception error = null;
+            try { work(); } catch (Exception ex) { error = ex; }
+            Ui(delegate { busy = null; done(error); });
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    void StartScan()
+    {
+        if (busy != null || printer != null) return;
+        List<PrinterId> found = null;
+        Work("Scanning, about 10 seconds...", delegate { found = BtFinder.Scan(); }, delegate(Exception error)
+        {
+            UpdateStrip();
+            if (error != null) ShowConnection("Scanning failed: " + error.Message);
+            else if (found.Count == 0) ShowConnection("No P3100D found. Is it switched on, and not connected to a phone?");
+            else ShowPrinters(found);
+        });
+    }
+
+    // then is called when the connection is open.
+    void StartConnect(Action then)
+    {
+        var id = printers.SelectedItem as PrinterId;
+        if (busy != null || printer != null || id == null) return;
+        Printer p = null;
+        Work("Connecting...", delegate { p = new Printer(id); }, delegate(Exception error)
+        {
+            printer = p;
+            UpdateStrip();
+            ShowConnection(error == null ? null : error.Message);
+            if (error != null) { if (then != null) status.Text = LastResult = "Not printed: " + error.Message; }
+            else if (then != null) then();
+        });
+    }
+
+    void Disconnect(string message)
+    {
+        if (busy != null || printer == null) return;
+        printer.Dispose();
+        printer = null;
+        ShowConnection(message);
+    }
+
     // ---- printing ----
+
+    public const int AskFromCm = 30;
+
+    // The question to ask before printing, or null when no question is needed.
+    public static string PrintQuestion(int labelCount, int rows, PrinterId id)
+    {
+        double cm = rows / LabelRenderer.DotsPerMm / 10 + BlankEndsCm;
+        string q = "";
+        if (!id.Tested) q += "This program has only been tested with the P3100D, not with the " + id.Name + ". It could waste tape.\n\n";
+        if (cm >= AskFromCm) q += "This is a long strip.\n\n";
+        return q == "" ? null : q + "Print " + labelCount + (labelCount == 1 ? " label" : " labels") + ", using about " + cm.ToString("0") + " cm of tape?";
+    }
+    const int BlankEndsCm = 5;
 
     public void StartPrint()
     {
         if (!Printer.PrintingAllowed) { status.Text = LastResult = Printer.LockedText; return; }
-        if (printing || !grid.EndEdit()) return;
+        if (busy != null || !grid.EndEdit()) return;
         UpdateStrip();
         if (!print.Enabled) return;
+        var id = printer != null ? printer.Id : printers.SelectedItem as PrinterId;
+        if (id == null) { status.Text = LastResult = "Click Scan and pick your printer first."; return; }
         byte[] strip;
         try { strip = Strip.Build(labels, (int)gap.Value, cutLines.Checked); }
-        catch (Exception ex) { status.Text = ex.Message; return; }
-        printing = true; print.Enabled = false; LastResult = null;
-        var t = new Thread(delegate()
+        catch (Exception ex) { status.Text = LastResult = ex.Message; return; }
+        string question = PrintQuestion(labels.Count, total, id);
+        if (question != null && !Confirm(question)) { status.Text = LastResult = "Not printed"; return; }
+        LastResult = null;
+        if (printer != null) Send(strip); else StartConnect(delegate { Send(strip); });
+    }
+
+    void Send(byte[] strip)
+    {
+        printing = true;
+        Work("Printing...", delegate { printer.Print(strip, Say); }, delegate(Exception error)
         {
-            string result;
-            try
-            {
-                using (var p = Printer.Open(Say))
-                    p.Print(strip, Say);
-                result = "Printed";
-            }
-            catch (Exception ex) { result = ex.Message; }
-            Ui(delegate { printing = false; UpdateStrip(); status.Text = result; LastResult = result; });
+            printing = false;
+            UpdateStrip();
+            if (!printer.StillConnected()) Disconnect("The printer disconnected"); else ShowConnection(null);
+            status.Text = LastResult = error == null ? "Printed"
+                : error is SocketException ? "The connection was lost while printing. If tape is still coming out, switch the printer off now!"
+                : error.Message;
         });
-        t.IsBackground = true;
-        t.Start();
     }
 
     void Say(string m) { Ui(delegate { status.Text = m; }); }
@@ -862,28 +1075,27 @@ class MainForm : Form
 
     // ---- settings ----
 
-    static string SettingsFile { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.txt"); } }
-
     void LoadSettings()
     {
-        try
+        Dictionary<string, string> d = Settings.Load();
+        string v; int n;
+        if (d.TryGetValue("gap", out v) && int.TryParse(v, out n) && n >= gap.Minimum && n <= gap.Maximum) gap.Value = n;
+        if (d.TryGetValue("cutlines", out v)) cutLines.Checked = v != "0";
+        if (d.TryGetValue("printer", out v))
         {
-            if (!File.Exists(SettingsFile)) return;
-            foreach (string l in File.ReadAllLines(SettingsFile))
-            {
-                string[] p = l.Split('='); int n;
-                if (p.Length != 2 || !int.TryParse(p[1], out n)) continue;
-                if (p[0] == "gap" && n >= gap.Minimum && n <= gap.Maximum) gap.Value = n;
-                if (p[0] == "cutlines") cutLines.Checked = n != 0;
-            }
+            PrinterId id = PrinterId.Load(v);
+            if (id != null) { printers.Items.Add(id); printers.SelectedIndex = 0; }
         }
-        catch (Exception) { }
     }
 
     void SaveSettings()
     {
-        try { File.WriteAllLines(SettingsFile, new[] { "gap=" + (int)gap.Value, "cutlines=" + (cutLines.Checked ? 1 : 0) }); }
-        catch (Exception) { }
+        var d = new Dictionary<string, string>();
+        d["gap"] = ((int)gap.Value).ToString();
+        d["cutlines"] = cutLines.Checked ? "1" : "0";
+        var id = printers.SelectedItem as PrinterId;
+        if (id != null) d["printer"] = id.Save();
+        Settings.Save(d);
     }
 }
 

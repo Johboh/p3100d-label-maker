@@ -8,25 +8,30 @@ It prints many different labels as one strip, so you only lose the blank tape at
 - Up to three lines per label, with font, size, bold, fixed length and copies
 - Import and save label lists as CSV
 - Preview of the whole strip, with its length
+- Scan for printers, pick one, and see whether it is connected
+- Asks before it prints a long strip
 - One small `.exe`: no installation, no driver, and no pairing in Windows
 
 ![Labels with different fonts and sizes](docs/screenshot-styles.png)
 
 ## Download
 
-Get `LabelPrinter.exe` from the [latest release](https://github.com/Johboh/p3100d-label-maker/releases/latest) and put it in a folder of its own.
-It saves `printer.txt` (the printer's Bluetooth address) and `settings.txt` next to itself.
+Get `LabelPrinter.exe` from the [latest release](https://github.com/Johboh/p3100d-label-maker/releases/latest).
+It can be anywhere on your PC. Your settings, including the last printer, are saved in `%LOCALAPPDATA%\P3100DLabelMaker`.
 
 The program is not signed, so Windows may warn you the first time you start it.
 
 ## Use
 
 1. Switch the printer on, and close the Phomemo phone app if it is connected.
-2. Type your labels in the list, or click **Import CSV...**.
-3. Set the space between labels. For small labels, 2 mm with **Cutting lines** works well.
-4. Check the preview and the length, then click **Print**.
+2. Click **Scan**, pick your printer and click **Connect**. The app remembers the printer for next time.
+3. Type your labels in the list, or click **Import CSV...**.
+4. Set the space between labels. For small labels, 2 mm with **Cutting lines** works well.
+5. Check the preview and the length, then click **Print**. If the printer is not connected, the app connects first.
 
-The first print takes about 10 seconds longer, while the app searches for the printer.
+The app asks before it uses 30 cm of tape or more. Click **Disconnect** when you want to use the printer from your phone.
+
+A printer that is switched off can still show up in the scan, because Windows remembers it.
 
 Each print also uses about 5 cm of blank tape: roughly 2.5 cm before the first label and 2.5 cm after the last one.
 
@@ -48,12 +53,13 @@ Fragile,"Glass, handle with care",,90,no,Georgia,0,2
 | `copies` | 1 to 99 | 1 |
 
 Columns can be in any order when the first row has these names. Commas, semicolons and tabs all work as separators.
-There are examples in [examples](examples).
+There are examples in [examples](examples). The first picture shows [components.csv](examples/components.csv), made for boxes with electronic components.
 
 ## Before you print
 
 This is an unofficial project, not connected to Phomemo. It has been tested on one P3100D (firmware 1.0.0) with 12 mm continuous tape.
-Other models, such as the P12, need different commands, and the app only looks for printers named `P3100...`.
+Other models, such as the P12, need different commands, and the app only lists printers named `P3100...`.
+It asks before printing on any model other than the P3100D.
 
 **Wrong commands can make the printer feed tape until you remove the batteries.** That happened once during development.
 The app checks its data before sending and only uses commands recorded from the phone app, but stay near the printer the first time.
@@ -82,11 +88,12 @@ The meanings come from the recording and from the work others have done on relat
 ## Build
 
 Run `build.cmd`. It uses the C# compiler included with 64-bit Windows, so there is nothing to install.
+`build.cmd 1.2.3` also puts a version number into the program.
 
 Run `test.cmd` for the tests. They never contact a printer. They check, among other things, that the print data equals two recorded prints byte for byte.
 `test.cmd screenshots` also updates the pictures in this file.
 
-GitHub builds and tests every pull request and every change to `main`. When a release is published, the same workflow attaches `LabelPrinter.exe` to it.
+GitHub builds and tests every change. When a release is published with a tag such as `v1.2.3`, the same workflow gives the program that version number and attaches `LabelPrinter.exe` to the release.
 
 ## Licence
 
