@@ -27,7 +27,12 @@ class LabelOptions
 
     public const int MinSize = 20, MaxSize = 110, MaxLengthMm = 500, MaxCopies = 99;
 
-    public bool IsEmpty { get { return Text.Trim().Length == 0; } }
+    public bool IsEmpty
+    {
+        get {
+            return Text.Trim().Length == 0;
+        }
+    }
     public void SetLines(string a, string b, string c) { Text = ((a ?? "") + "\n" + (b ?? "") + "\n" + (c ?? "")).TrimEnd('\n', ' '); }
     public string[] Lines()
     {
@@ -50,7 +55,8 @@ static class LabelRenderer
 
     public static string FindFont(string name)      // exact installed name, or null
     {
-        foreach (var f in FontFamily.Families) if (string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) return f.Name;
+        foreach (var f in FontFamily.Families)
+            if (string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) return f.Name;
         return null;
     }
 
@@ -58,14 +64,13 @@ static class LabelRenderer
     public static Bitmap Render(LabelOptions o)
     {
         string[] lines = o.Text.Replace("\r", "").TrimEnd('\n').Split('\n');
-        using (var ink = new GraphicsPath())
-        using (var frame = new GraphicsPath())
-        using (var family = new FontFamily(o.Font))
+        using (var ink = new GraphicsPath()) using (var frame = new GraphicsPath()) using (var family = new FontFamily(o.Font))
         {
             FontStyle style = o.Bold ? FontStyle.Bold : FontStyle.Regular;
             if (!family.IsStyleAvailable(style))
                 style = family.IsStyleAvailable(FontStyle.Regular) ? FontStyle.Regular
-                      : family.IsStyleAvailable(FontStyle.Bold) ? FontStyle.Bold : FontStyle.Italic;
+                    : family.IsStyleAvailable(FontStyle.Bold)      ? FontStyle.Bold
+                                                                   : FontStyle.Italic;
             const float em = 100f;
             float step = em * family.GetLineSpacing(style) / family.GetEmHeight(style);
             var fmt = StringFormat.GenericTypographic;
@@ -82,15 +87,13 @@ static class LabelRenderer
             float bottom = ink.PointCount > 0 ? Math.Max(b.Bottom, f.Bottom) : f.Bottom;
             float scale = SafeHeight * o.SizePercent / 100f / (bottom - top);
 
-            int width = o.LengthMm > 0 ? Dots(o.LengthMm)
-                                       : (int)Math.Ceiling(b.Width * scale) + 2 * EndMargin;
+            int width = o.LengthMm > 0 ? Dots(o.LengthMm) : (int)Math.Ceiling(b.Width * scale) + 2 * EndMargin;
             width = Math.Min(width, MaxLength);
             // With a fixed length, shrink the text if it would not fit.
             if (b.Width * scale > width - 8 && b.Width > 0) scale = (width - 8) / b.Width;
 
             var bmp = new Bitmap(width, Head, PixelFormat.Format24bppRgb);
-            using (var g = Graphics.FromImage(bmp))
-            using (var m = new Matrix())
+            using (var g = Graphics.FromImage(bmp)) using (var m = new Matrix())
             {
                 g.Clear(Color.White);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -102,8 +105,7 @@ static class LabelRenderer
                 g.FillPath(Brushes.Black, ink);
             }
             for (int y = 0; y < bmp.Height; y++)
-                for (int x = 0; x < bmp.Width; x++)
-                    bmp.SetPixel(x, y, bmp.GetPixel(x, y).R < 128 ? Color.Black : Color.White);
+                for (int x = 0; x < bmp.Width; x++) bmp.SetPixel(x, y, bmp.GetPixel(x, y).R < 128 ? Color.Black : Color.White);
             return bmp;
         }
     }
@@ -115,17 +117,26 @@ static class LabelRenderer
         var data = new byte[bmp.Width * stride];
         for (int r = 0; r < bmp.Width; r++)
             for (int c = 0; c < Head; c++)
-                if (bmp.GetPixel(r, Head - 1 - c).R < 128)
-                    data[r * stride + c / 8] |= (byte)(0x80 >> (c % 8));
+                if (bmp.GetPixel(r, Head - 1 - c).R < 128) data[r * stride + c / 8] |= (byte)(0x80 >> (c % 8));
         return data;
     }
 }
 
 class BtEndPoint : EndPoint
 {
-    readonly ulong addr; readonly int channel;
-    public BtEndPoint(ulong addr, int channel) { this.addr = addr; this.channel = channel; }
-    public override AddressFamily AddressFamily { get { return (AddressFamily)32; } }
+    readonly ulong addr;
+    readonly int channel;
+    public BtEndPoint(ulong addr, int channel)
+    {
+        this.addr = addr;
+        this.channel = channel;
+    }
+    public override AddressFamily AddressFamily
+    {
+        get {
+            return (AddressFamily)32;
+        }
+    }
     public override SocketAddress Serialize()   // SOCKADDR_BTH, packed, 30 bytes
     {
         var sa = new SocketAddress(AddressFamily, 30);
@@ -143,13 +154,15 @@ class PrinterId
     public ulong Address;
 
     public static bool Supported(string name) { return name != null && name.StartsWith("P3100", StringComparison.OrdinalIgnoreCase); }
-    public bool Tested { get { return string.Equals(Name, "P3100D", StringComparison.OrdinalIgnoreCase); } }
+    public bool Tested
+    {
+        get {
+            return string.Equals(Name, "P3100D", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     // The end of the address tells two printers of the same model apart.
-    public override string ToString()
-    {
-        return Name + " (" + ((Address >> 8) & 0xFF).ToString("X2") + ":" + (Address & 0xFF).ToString("X2") + ")";
-    }
+    public override string ToString() { return Name + " (" + ((Address >> 8) & 0xFF).ToString("X2") + ":" + (Address & 0xFF).ToString("X2") + ")"; }
 
     public string Save() { return Address.ToString("X12") + " " + Name; }
     public static PrinterId Load(string t)
@@ -165,7 +178,12 @@ class PrinterId
 static class Settings
 {
     public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "P3100DLabelMaker");
-    static string FilePath { get { return Path.Combine(Folder, "settings.txt"); } }
+    static string FilePath
+    {
+        get {
+            return Path.Combine(Folder, "settings.txt");
+        }
+    }
 
     public static Dictionary<string, string> Load()
     {
@@ -179,7 +197,9 @@ static class Settings
                     if (i > 0) d[l.Substring(0, i)] = l.Substring(i + 1);
                 }
         }
-        catch (Exception) { }
+        catch (Exception)
+        {
+        }
         return d;
     }
 
@@ -192,7 +212,9 @@ static class Settings
             foreach (var k in d) l.Add(k.Key + "=" + k.Value);
             File.WriteAllLines(FilePath, l.ToArray());
         }
-        catch (Exception) { }
+        catch (Exception)
+        {
+        }
     }
 }
 
@@ -215,15 +237,19 @@ static class BtFinder
     struct SearchParams
     {
         public int Size, Authenticated, Remembered, Unknown, Connected, Inquiry;
-        public byte Timeout; public IntPtr Radio;
+        public byte Timeout;
+        public IntPtr Radio;
     }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct DeviceInfo
     {
-        public int Size; public ulong Address; public uint Class;
+        public int Size;
+        public ulong Address;
+        public uint Class;
         public int Connected, Remembered, Authenticated;
         public long LastSeen1, LastSeen2, LastUsed1, LastUsed2;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 248)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 248)]
+        public string Name;
     }
     [DllImport("bthprops.cpl", CharSet = CharSet.Unicode)]
     static extern IntPtr BluetoothFindFirstDevice(ref SearchParams p, ref DeviceInfo d);
@@ -238,7 +264,8 @@ static class BtFinder
         var found = new List<PrinterId>();
         var p = new SearchParams { Authenticated = 1, Remembered = 1, Unknown = 1, Connected = 1, Inquiry = 1, Timeout = 6 };
         p.Size = Marshal.SizeOf(p);
-        var d = new DeviceInfo(); d.Size = Marshal.SizeOf(d);
+        var d = new DeviceInfo();
+        d.Size = Marshal.SizeOf(d);
         IntPtr h = BluetoothFindFirstDevice(ref p, ref d);
         if (h == IntPtr.Zero) return found;
         try
@@ -249,7 +276,10 @@ static class BtFinder
                 if (PrinterId.Supported(d.Name) && !found.Exists(x => x.Address == address)) found.Add(new PrinterId { Name = d.Name, Address = address });
             } while (BluetoothFindNextDevice(h, ref d));
         }
-        finally { BluetoothFindDeviceClose(h); }
+        finally
+        {
+            BluetoothFindDeviceClose(h);
+        }
         return found;
     }
 }
@@ -268,10 +298,18 @@ class Printer : IDisposable
         try
         {
             s.SendTimeout = 30000;
-            foreach (byte[] c in Hello(DateTime.Now)) { Send(c); Thread.Sleep(100); }
+            foreach (byte[] c in Hello(DateTime.Now))
+            {
+                Send(c);
+                Thread.Sleep(100);
+            }
             CheckStatus();
         }
-        catch { s.Close(); throw; }
+        catch
+        {
+            s.Close();
+            throw;
+        }
     }
 
     // Right after a disconnect the printer refuses new connections for a moment, so a quick refusal is tried again.
@@ -282,7 +320,11 @@ class Printer : IDisposable
         while (true)
         {
             var socket = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3);
-            try { socket.Connect(new BtEndPoint(address, 1)); return socket; }
+            try
+            {
+                socket.Connect(new BtEndPoint(address, 1));
+                return socket;
+            }
             catch (SocketException)
             {
                 socket.Close();
@@ -302,15 +344,21 @@ class Printer : IDisposable
             Drain();
             return true;
         }
-        catch (SocketException) { return false; }
-        catch (ObjectDisposedException) { return false; }
+        catch (SocketException)
+        {
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
     }
 
     // Forgets old messages, so that they are not taken for an answer to something newer.
     void Drain()
     {
         var buf = new byte[256];
-        while (s.Available > 0 && s.Receive(buf) > 0) { }
+        while (s.Available > 0 && s.Receive(buf) > 0) {}
     }
 
     int CheckStatus()
@@ -324,13 +372,14 @@ class Printer : IDisposable
 
     void Send(params byte[] b)
     {
-        for (int n = 0; n < b.Length; ) n += s.Send(b, n, Math.Min(1024, b.Length - n), SocketFlags.None);
+        for (int n = 0; n < b.Length;) n += s.Send(b, n, Math.Min(1024, b.Length - n), SocketFlags.None);
     }
 
     // Reads until the reply satisfies done(), or the time runs out.
     byte[] Read(int ms, Func<List<byte>, bool> done)
     {
-        var got = new List<byte>(); var buf = new byte[256];
+        var got = new List<byte>();
+        var buf = new byte[256];
         DateTime end = DateTime.UtcNow.AddMilliseconds(ms);
         while (!done(got))
         {
@@ -345,7 +394,8 @@ class Printer : IDisposable
 
     static int Reply(IList<byte> b, byte code)   // value after 1A <code>, or -1
     {
-        for (int i = 0; i + 2 < b.Count; i++) if (b[i] == 0x1A && b[i + 1] == code) return b[i + 2];
+        for (int i = 0; i + 2 < b.Count; i++)
+            if (b[i] == 0x1A && b[i + 1] == code) return b[i + 2];
         return -1;
     }
 
@@ -363,8 +413,7 @@ class Printer : IDisposable
 
     // Everything except the image and its row count is copied from the recording. Do not add or change
     // commands here without a recording that shows them working on a P3100D.
-    static readonly byte[] JobStart = {
-        0x1B, 0x40,                 // start
+    static readonly byte[] JobStart = { 0x1B, 0x40,                 // start
         0x1F, 0x11, 0x02, 0x0D,     // darkness
         0x1F, 0x11, 0x37, 0x64,     // heat
         0x1F, 0x11, 0x0B,           // continuous tape
@@ -403,7 +452,8 @@ class Printer : IDisposable
     {
         var l = new List<byte[]>();
         foreach (byte c in new byte[] { 0x38, 0x07, 0x09, 0x08, 0x0E, 0x63, 0x5E, 0x56 }) l.Add(new byte[] { 0x1F, 0x11, c });
-        l.Add(new byte[] { 0x1F, 0x11, 0x51, 0x1B, 0x4E, 0x1C, 0x02, (byte)(t.Year - 2000), (byte)t.Month, (byte)t.Day, (byte)t.Hour, (byte)t.Minute, (byte)t.Second });
+        l.Add(new byte[] { 0x1F, 0x11, 0x51, 0x1B, 0x4E, 0x1C, 0x02, (byte)(t.Year - 2000), (byte)t.Month, (byte)t.Day, (byte)t.Hour, (byte)t.Minute,
+            (byte)t.Second });
         l.Add(new byte[] { 0x1F, 0x11, 0x12 });
         l.Add(new byte[] { 0x1F, 0x11, 0x11 });
         return l;
@@ -432,7 +482,12 @@ class Printer : IDisposable
     public void Dispose() { s.Close(); }
 }
 
-enum CutLines { None, Between, Everywhere }     // Everywhere: also before the first and after the last label
+enum CutLines
+{
+    None,
+    Between,
+    Everywhere
+}     // Everywhere: also before the first and after the last label
 
 // All labels on one piece of tape, with blank tape between them.
 static class Strip
@@ -493,12 +548,22 @@ static class CsvLabels
     {
         byte[] raw;
         using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))   // may be open in Excel
-        using (var m = new MemoryStream()) { f.CopyTo(m); raw = m.ToArray(); }
+            using (var m = new MemoryStream())
+        {
+            f.CopyTo(m);
+            raw = m.ToArray();
+        }
         if (raw.Length > 1 && raw[0] == 'P' && raw[1] == 'K') throw new Exception("This is an Excel file. Save it as CSV first.");
         if (raw.Length > 1 && raw[0] == 0xFF && raw[1] == 0xFE) return Encoding.Unicode.GetString(raw, 2, raw.Length - 2);     // EasyEDA
         string text;
-        try { text = new UTF8Encoding(false, true).GetString(raw); }
-        catch (DecoderFallbackException) { text = Encoding.Default.GetString(raw); }
+        try
+        {
+            text = new UTF8Encoding(false, true).GetString(raw);
+        }
+        catch (DecoderFallbackException)
+        {
+            text = Encoding.Default.GetString(raw);
+        }
         return text.TrimStart('\uFEFF');
     }
 
@@ -522,7 +587,8 @@ static class CsvLabels
         {
             if (Array.IndexOf(map, 0) < 0 && Array.IndexOf(map, 1) < 0 && Array.IndexOf(map, 2) < 0)
                 throw new Exception("The CSV has no line1, line2 or line3 column.");
-            for (int i = 0; i < map.Length; i++) if (map[i] < 0 && rows[0][i].Trim() != "") ignored.Add(rows[0][i].Trim());
+            for (int i = 0; i < map.Length; i++)
+                if (map[i] < 0 && rows[0][i].Trim() != "") ignored.Add(rows[0][i].Trim());
         }
 
         for (int r = heading ? 1 : 0; r < rows.Count; r++)
@@ -539,7 +605,8 @@ static class CsvLabels
             var o = new LabelOptions();
             o.SetLines(v[0], v[1], v[2]);
             if (o.IsEmpty) continue;
-            string where = "CSV line " + lineNos[r] + ": ";
+            string
+                where = "CSV line " + lineNos[r] + ": ";
             o.SizePercent = Number(v[3], 100, LabelOptions.MinSize, LabelOptions.MaxSize, where + "size");
             o.Bold = Bool(v[4], where);
             if (!string.IsNullOrEmpty(v[5]))
@@ -583,8 +650,19 @@ static class CsvLabels
     {
         switch ((s ?? "").ToLowerInvariant())
         {
-            case "": case "1": case "yes": case "y": case "true": case "x": case "bold": return true;
-            case "0": case "no": case "n": case "false": return false;
+        case "":
+        case "1":
+        case "yes":
+        case "y":
+        case "true":
+        case "x":
+        case "bold":
+            return true;
+        case "0":
+        case "no":
+        case "n":
+        case "false":
+            return false;
         }
         throw new Exception(where + "bold must be yes or no, not \"" + s + "\".");
     }
@@ -592,7 +670,8 @@ static class CsvLabels
     // Comma, semicolon (Excel in many countries) or tab: whichever the first line uses most.
     public static char Delimiter(string text)
     {
-        int comma = 0, semi = 0, tab = 0; bool quoted = false;
+        int comma = 0, semi = 0, tab = 0;
+        bool quoted = false;
         foreach (char ch in text.TrimStart('\r', '\n'))
         {
             if (ch == '"') quoted = !quoted;
@@ -608,26 +687,52 @@ static class CsvLabels
 
     public static List<string[]> Split(string text, char delimiter, List<int> lineNos)
     {
-        var rows = new List<string[]>(); var row = new List<string>(); var cell = new StringBuilder();
-        bool quoted = false; int line = 1, start = 1;
+        var rows = new List<string[]>();
+        var row = new List<string>();
+        var cell = new StringBuilder();
+        bool quoted = false;
+        int line = 1, start = 1;
         for (int i = 0; i <= text.Length; i++)
         {
             char ch = i < text.Length ? text[i] : '\n';
             if (i == text.Length && quoted) throw new Exception("CSV line " + start + " has a quote that is never closed.");
             if (quoted)
             {
-                if (ch == '"' && i + 1 < text.Length && text[i + 1] == '"') { cell.Append('"'); i++; }
+                if (ch == '"' && i + 1 < text.Length && text[i + 1] == '"')
+                {
+                    cell.Append('"');
+                    i++;
+                }
                 else if (ch == '"') quoted = false;
-                else if (ch == '\n') { cell.Append(' '); line++; }
+                else if (ch == '\n')
+                {
+                    cell.Append(' ');
+                    line++;
+                }
                 else if (ch != '\r') cell.Append(ch);
             }
-            else if (ch == '"' && cell.ToString().Trim() == "") { cell.Length = 0; quoted = true; }
-            else if (ch == delimiter) { row.Add(cell.ToString()); cell.Length = 0; }
+            else if (ch == '"' && cell.ToString().Trim() == "")
+            {
+                cell.Length = 0;
+                quoted = true;
+            }
+            else if (ch == delimiter)
+            {
+                row.Add(cell.ToString());
+                cell.Length = 0;
+            }
             else if (ch == '\n')
             {
-                row.Add(cell.ToString()); cell.Length = 0;
-                if (row.Exists(c => c.Trim() != "")) { rows.Add(row.ToArray()); lineNos.Add(start); }
-                row.Clear(); line++; start = line;
+                row.Add(cell.ToString());
+                cell.Length = 0;
+                if (row.Exists(c => c.Trim() != ""))
+                {
+                    rows.Add(row.ToArray());
+                    lineNos.Add(start);
+                }
+                row.Clear();
+                line++;
+                start = line;
             }
             else if (ch != '\r') cell.Append(ch);
         }
@@ -637,14 +742,17 @@ static class CsvLabels
 
 class PreviewPanel : Panel
 {
-    public PreviewPanel() { DoubleBuffered = true; ResizeRedraw = true; }
+    public PreviewPanel()
+    {
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+    }
 }
 
 class MainForm : Form
 {
-    readonly DataGridView grid = new DataGridView {
-        Dock = DockStyle.Fill, RowHeadersWidth = 30, AllowUserToResizeRows = false, BackgroundColor = SystemColors.Window,
-        SelectionMode = DataGridViewSelectionMode.RowHeaderSelect, EditMode = DataGridViewEditMode.EditOnEnter,
+    readonly DataGridView grid = new DataGridView { Dock = DockStyle.Fill, RowHeadersWidth = 30, AllowUserToResizeRows = false,
+        BackgroundColor = SystemColors.Window, SelectionMode = DataGridViewSelectionMode.RowHeaderSelect, EditMode = DataGridViewEditMode.EditOnEnter,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize };
     readonly ComboBox printers = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
     readonly Button scan = new Button { Text = "Scan", AutoSize = true };
@@ -673,8 +781,15 @@ class MainForm : Form
     public MainForm()
     {
         Text = AppInfo.Name + " " + AppInfo.Version;
-        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
-        Confirm = q => MessageBox.Show(this, q, AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        try
+        {
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        }
+        catch (Exception)
+        {
+        }
+        Confirm = q => MessageBox.Show(this, q, AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) ==
+            DialogResult.Yes;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(860, 560);
@@ -685,7 +800,8 @@ class MainForm : Form
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "size", HeaderText = "Size %", FillWeight = 38 });
         grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "bold", HeaderText = "Bold", FillWeight = 32 });
         var fonts = new DataGridViewComboBoxColumn { Name = "font", HeaderText = "Font", FillWeight = 95, FlatStyle = FlatStyle.Flat };
-        foreach (var f in FontFamily.Families) if (f.Name != "") fonts.Items.Add(f.Name);
+        foreach (var f in FontFamily.Families)
+            if (f.Name != "") fonts.Items.Add(f.Name);
         grid.Columns.Add(fonts);
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "length", HeaderText = "Length mm", FillWeight = 48, ToolTipText = "0 = as long as the text" });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "copies", HeaderText = "Copies", FillWeight = 38 });
@@ -704,10 +820,11 @@ class MainForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var view = new Panel { Dock = DockStyle.Fill };
-        view.Controls.Add(preview); view.Controls.Add(scroll);
+        view.Controls.Add(preview);
+        view.Controls.Add(scroll);
         layout.Controls.Add(Row(Cap("Printer"), printers, scan, connect, dot, connection));
-        layout.Controls.Add(Row(Btn("Import BOM...", BomClick), Btn("Open labels...", ImportClick), Btn("Save labels...", SaveClick), Btn("Add label", AddClick),
-                                Btn("Duplicate", DuplicateClick), Btn("Remove", RemoveClick), Btn("Clear all", ClearClick)));
+        layout.Controls.Add(Row(Btn("Import BOM...", BomClick), Btn("Open labels...", ImportClick), Btn("Save labels...", SaveClick),
+            Btn("Add label", AddClick), Btn("Duplicate", DuplicateClick), Btn("Remove", RemoveClick), Btn("Clear all", ClearClick)));
         layout.Controls.Add(grid);
         layout.Controls.Add(Row(Cap("Space between labels, mm"), gap, Cap("   Cutting lines"), cutLines));
         layout.Controls.Add(view);
@@ -731,36 +848,73 @@ class MainForm : Form
         grid.CellValidating += CheckCell;
         grid.DataError += delegate(object o, DataGridViewDataErrorEventArgs e) { e.ThrowException = false; };
         grid.CurrentCellChanged += delegate { ShowCurrent(); };
-        gap.ValueChanged += delegate { UpdateStrip(); SaveSettings(); };
-        cutLines.SelectedIndexChanged += delegate { UpdateStrip(); SaveSettings(); };
+        gap.ValueChanged += delegate
+        {
+            UpdateStrip();
+            SaveSettings();
+        };
+        cutLines.SelectedIndexChanged += delegate
+        {
+            UpdateStrip();
+            SaveSettings();
+        };
         preview.Paint += PaintPreview;
         preview.Resize += delegate { SetScroll(); };
         scroll.ValueChanged += delegate { preview.Invalidate(); };
         print.Click += delegate { StartPrint(); };
         scan.Click += delegate { StartScan(); };
-        connect.Click += delegate { if (printer != null) Disconnect("Disconnected"); else StartConnect(null); };
-        printers.SelectedIndexChanged += delegate { ShowConnection(null); SaveSettings(); };
-        watch.Tick += delegate { if (printer != null && busy == null && !printer.StillConnected()) Disconnect("The printer disconnected"); };
+        connect.Click += delegate
+        {
+            if (printer != null) Disconnect("Disconnected");
+            else StartConnect(null);
+        };
+        printers.SelectedIndexChanged += delegate
+        {
+            ShowConnection(null);
+            SaveSettings();
+        };
+        watch.Tick += delegate
+        {
+            if (printer != null && busy == null && !printer.StillConnected()) Disconnect("The printer disconnected");
+        };
         watch.Start();
         FormClosing += delegate(object o, FormClosingEventArgs e)
         {
             // Stopping in the middle of a job could leave the printer waiting or feeding.
             e.Cancel = printing && !Confirm("A print is still running, and stopping now could waste tape. Close anyway?");
-            if (!e.Cancel) { watch.Stop(); if (printer != null) printer.Dispose(); }
+            if (!e.Cancel)
+            {
+                watch.Stop();
+                if (printer != null) printer.Dispose();
+            }
         };
         ShowConnection(null);
 
         AddLabels(new[] { new LabelOptions { Text = "Hello" } });
     }
 
-    CutLines Cut { get { return (CutLines)cutLines.SelectedIndex; } }
+    CutLines Cut
+    {
+        get {
+            return (CutLines)cutLines.SelectedIndex;
+        }
+    }
 
     static Label Cap(string t) { return new Label { Text = t, AutoSize = true }; }
-    static Button Btn(string t, EventHandler h) { var b = new Button { Text = t, AutoSize = true }; b.Click += h; return b; }
+    static Button Btn(string t, EventHandler h)
+    {
+        var b = new Button { Text = t, AutoSize = true };
+        b.Click += h;
+        return b;
+    }
     static FlowLayoutPanel Row(params Control[] cs)
     {
         var p = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true };
-        foreach (var c in cs) { c.Anchor = AnchorStyles.Left; p.Controls.Add(c); }
+        foreach (var c in cs)
+        {
+            c.Anchor = AnchorStyles.Left;
+            p.Controls.Add(c);
+        }
         return p;
     }
 
@@ -791,7 +945,11 @@ class MainForm : Form
         o.Copies = Num(r.Cells["copies"].Value, 1);
         return o;
     }
-    static int Num(object v, int standard) { int n; return int.TryParse(Convert.ToString(v), out n) ? n : standard; }
+    static int Num(object v, int standard)
+    {
+        int n;
+        return int.TryParse(Convert.ToString(v), out n) ? n : standard;
+    }
 
     void AddLabels(IEnumerable<LabelOptions> list)
     {
@@ -804,14 +962,21 @@ class MainForm : Form
                 Fill(grid.Rows[i], o);
             }
         }
-        finally { loading = false; }
+        finally
+        {
+            loading = false;
+        }
         UpdateStrip();
     }
 
     List<LabelOptions> AllLabels()
     {
         var all = new List<LabelOptions>();
-        foreach (DataGridViewRow r in grid.Rows) { var o = Get(r); if (!o.IsEmpty) all.Add(o); }
+        foreach (DataGridViewRow r in grid.Rows)
+        {
+            var o = Get(r);
+            if (!o.IsEmpty) all.Add(o);
+        }
         return all;
     }
 
@@ -828,9 +993,21 @@ class MainForm : Form
     {
         string n = grid.Columns[e.ColumnIndex].Name, v = Convert.ToString(e.FormattedValue).Trim();
         int min, max;
-        if (n == "size") { min = LabelOptions.MinSize; max = LabelOptions.MaxSize; }
-        else if (n == "length") { min = 0; max = LabelOptions.MaxLengthMm; }
-        else if (n == "copies") { min = 1; max = LabelOptions.MaxCopies; }
+        if (n == "size")
+        {
+            min = LabelOptions.MinSize;
+            max = LabelOptions.MaxSize;
+        }
+        else if (n == "length")
+        {
+            min = 0;
+            max = LabelOptions.MaxLengthMm;
+        }
+        else if (n == "copies")
+        {
+            min = 1;
+            max = LabelOptions.MaxCopies;
+        }
         else return;
         int x;
         if (v == "" || (int.TryParse(v, out x) && x >= min && x <= max)) return;
@@ -843,8 +1020,14 @@ class MainForm : Form
         using (var d = new OpenFileDialog { Filter = "CSV files|*.csv;*.txt;*.tsv|All files|*.*" })
         {
             if (d.ShowDialog(this) != DialogResult.OK) return;
-            try { ImportFile(d.FileName); }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Nothing was imported", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            try
+            {
+                ImportFile(d.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "Nothing was imported", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
     }
 
@@ -860,7 +1043,10 @@ class MainForm : Form
                 grid.EndEdit();
                 using (var f = new BomForm(bom, AllLabels())) if (f.ShowDialog(this) == DialogResult.OK) AddImported(f.Labels());
             }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Nothing was imported", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "Nothing was imported", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
     }
 
@@ -891,8 +1077,15 @@ class MainForm : Form
         using (var d = new SaveFileDialog { Filter = "CSV files|*.csv", FileName = "labels.csv" })
         {
             if (d.ShowDialog(this) != DialogResult.OK) return;
-            try { File.WriteAllText(d.FileName, CsvLabels.Write(AllLabels()), new UTF8Encoding(true)); status.Text = "Saved " + d.FileName; }
-            catch (Exception ex) { status.Text = ex.Message; }
+            try
+            {
+                File.WriteAllText(d.FileName, CsvLabels.Write(AllLabels()), new UTF8Encoding(true));
+                status.Text = "Saved " + d.FileName;
+            }
+            catch (Exception ex)
+            {
+                status.Text = ex.Message;
+            }
         }
     }
 
@@ -902,7 +1095,14 @@ class MainForm : Form
         // New labels take the look of the last one.
         var o = new LabelOptions();
         int n = grid.Rows.Count - 2;    // the last grid row is the empty "new" row
-        if (n >= 0) { LabelOptions p = Get(grid.Rows[n]); o.SizePercent = p.SizePercent; o.Bold = p.Bold; o.Font = p.Font; o.LengthMm = p.LengthMm; }
+        if (n >= 0)
+        {
+            LabelOptions p = Get(grid.Rows[n]);
+            o.SizePercent = p.SizePercent;
+            o.Bold = p.Bold;
+            o.Font = p.Font;
+            o.LengthMm = p.LengthMm;
+        }
         AddLabels(new[] { o });
         grid.CurrentCell = grid.Rows[grid.Rows.Count - 2].Cells[0];
         grid.Focus();
@@ -915,14 +1115,27 @@ class MainForm : Form
             if (!r.IsNewRow && (r.Selected || (grid.SelectedRows.Count == 0 && r == grid.CurrentRow))) rows.Add(r);
         return rows;
     }
-    void DuplicateClick(object s, EventArgs e) { if (grid.EndEdit()) AddLabels(Chosen().ConvertAll(r => Get(r))); }
-    void RemoveClick(object s, EventArgs e) { grid.CancelEdit(); foreach (var r in Chosen()) grid.Rows.Remove(r); }
+    void DuplicateClick(object s, EventArgs e)
+    {
+        if (grid.EndEdit()) AddLabels(Chosen().ConvertAll(r => Get(r)));
+    }
+    void RemoveClick(object s, EventArgs e)
+    {
+        grid.CancelEdit();
+        foreach (var r in Chosen()) grid.Rows.Remove(r);
+    }
     void ClearClick(object s, EventArgs e)
     {
-        if (AllLabels().Count > 1 && MessageBox.Show(this, "Remove all labels from the list?", "Clear all", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+        if (AllLabels().Count > 1 && MessageBox.Show(this, "Remove all labels from the list?", "Clear all", MessageBoxButtons.OKCancel) != DialogResult.OK)
+            return;
         ClearRows();
     }
-    void ClearRows() { grid.CancelEdit(); grid.Rows.Clear(); UpdateStrip(); }
+    void ClearRows()
+    {
+        grid.CancelEdit();
+        grid.Rows.Clear();
+        UpdateStrip();
+    }
 
     // ---- preview ----
 
@@ -930,26 +1143,42 @@ class MainForm : Form
     {
         if (loading) return;
         var next = new Dictionary<string, Bitmap>();
-        var list = new List<Bitmap>(); var rows = new List<int>();
+        var list = new List<Bitmap>();
+        var rows = new List<int>();
         string error = null;
         foreach (DataGridViewRow r in grid.Rows)
         {
             LabelOptions o = Get(r);
             if (o.IsEmpty) continue;
-            string k = o.Key(); Bitmap b;
+            string k = o.Key();
+            Bitmap b;
             if (!next.TryGetValue(k, out b))
             {
                 if (!cache.TryGetValue(k, out b))
                 {
-                    try { b = LabelRenderer.Render(o); }
-                    catch (Exception ex) { error = "Label " + (r.Index + 1) + ": " + ex.Message; continue; }
+                    try
+                    {
+                        b = LabelRenderer.Render(o);
+                    }
+                    catch (Exception ex)
+                    {
+                        error = "Label " + (r.Index + 1) + ": " + ex.Message;
+                        continue;
+                    }
                 }
                 next[k] = b;
             }
-            for (int i = 0; i < o.Copies; i++) { list.Add(b); rows.Add(r.Index); }
+            for (int i = 0; i < o.Copies; i++)
+            {
+                list.Add(b);
+                rows.Add(r.Index);
+            }
         }
-        foreach (var old in cache) if (!next.ContainsKey(old.Key)) old.Value.Dispose();
-        cache = next; labels = list; labelRow = rows;
+        foreach (var old in cache)
+            if (!next.ContainsKey(old.Key)) old.Value.Dispose();
+        cache = next;
+        labels = list;
+        labelRow = rows;
         offsets = Strip.Offsets(labels, (int)gap.Value, Cut, out total);
         print.Enabled = Printer.PrintingAllowed && busy == null && error == null && labels.Count > 0 && total <= Strip.MaxRows;
         status.Text = error ?? Summary();
@@ -960,11 +1189,17 @@ class MainForm : Form
     string Summary()
     {
         if (labels.Count == 0) return "No labels";
-        string s = (Printer.PrintingAllowed ? "" : "PRINTING LOCKED. ") + labels.Count + (labels.Count == 1 ? " label, " : " labels, ") + (total / LabelRenderer.DotsPerMm / 10).ToString("0.0") + " cm, plus about " + BlankEndsCm + " cm of blank ends";
+        string s = (Printer.PrintingAllowed ? "" : "PRINTING LOCKED. ") + labels.Count + (labels.Count == 1 ? " label, " : " labels, ") +
+            (total / LabelRenderer.DotsPerMm / 10).ToString("0.0") + " cm, plus about " + BlankEndsCm + " cm of blank ends";
         return total > Strip.MaxRows ? s + " - too long, the limit is 7.9 m per print" : s;
     }
 
-    float Zoom { get { return Math.Max(0.2f, (preview.ClientSize.Height - 10) / (float)LabelRenderer.Head); } }
+    float Zoom
+    {
+        get {
+            return Math.Max(0.2f, (preview.ClientSize.Height - 10) / (float)LabelRenderer.Head);
+        }
+    }
 
     void SetScroll()
     {
@@ -996,15 +1231,14 @@ class MainForm : Form
             float x = 5 + (offsets[i] - scroll.Value) * z;
             if (x > preview.ClientSize.Width) break;
             if (x + labels[i].Width * z < 0) continue;
-            g.DrawImage(labels[i], new RectangleF(x, 5, labels[i].Width * z, LabelRenderer.Head * z),
-                        new RectangleF(0, 0, labels[i].Width, LabelRenderer.Head), GraphicsUnit.Pixel);
+            g.DrawImage(labels[i], new RectangleF(x, 5, labels[i].Width * z, LabelRenderer.Head * z), new RectangleF(0, 0, labels[i].Width, LabelRenderer.Head),
+                GraphicsUnit.Pixel);
         }
-        using (var pen = new Pen(Color.Black) { DashStyle = DashStyle.Dash })
-            foreach (int row in Strip.CutRows(labels, (int)gap.Value, Cut))
-            {
-                float x = 5 + (row - scroll.Value) * z;
-                g.DrawLine(pen, x, 5, x, 5 + LabelRenderer.Head * z);
-            }
+        using (var pen = new Pen(Color.Black) { DashStyle = DashStyle.Dash }) foreach (int row in Strip.CutRows(labels, (int)gap.Value, Cut))
+        {
+            float x = 5 + (row - scroll.Value) * z;
+            g.DrawLine(pen, x, 5, x, 5 + LabelRenderer.Head * z);
+        }
     }
 
     // ---- connection ----
@@ -1026,8 +1260,9 @@ class MainForm : Form
         connect.Enabled = idle && (printer != null || printers.SelectedItem != null);
         connect.Text = printer != null ? "Disconnect" : "Connect";
         dot.ForeColor = printer != null ? Color.ForestGreen : idle ? Color.Gray : Color.DarkOrange;
-        connection.Text = busy ?? (printer != null ? "Connected, battery " + printer.Battery + "%"
-            : message ?? (printers.SelectedItem == null ? "Click Scan to find your printer" : "Not connected"));
+        connection.Text = busy ??
+            (printer != null ? "Connected, battery " + printer.Battery + "%"
+                             : message ?? (printers.SelectedItem == null ? "Click Scan to find your printer" : "Not connected"));
     }
 
     // Runs slow work outside the window's thread. done gets the error, or null.
@@ -1036,11 +1271,20 @@ class MainForm : Form
         busy = what;
         print.Enabled = false;
         ShowConnection(null);
-        var t = new Thread(delegate()
-        {
+        var t = new Thread(delegate() {
             Exception error = null;
-            try { work(); } catch (Exception ex) { error = ex; }
-            Ui(delegate { busy = null; done(error); });
+            try
+            {
+                work();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            Ui(delegate {
+                busy = null;
+                done(error);
+            });
         });
         t.IsBackground = true;
         t.Start();
@@ -1050,13 +1294,13 @@ class MainForm : Form
     {
         if (busy != null || printer != null) return;
         List<PrinterId> found = null;
-        Work("Scanning, about 10 seconds...", delegate { found = BtFinder.Scan(); }, delegate(Exception error)
-        {
-            UpdateStrip();
-            if (error != null) ShowConnection("Scanning failed: " + error.Message);
-            else if (found.Count == 0) ShowConnection("No P3100D found. Is it switched on, and not connected to a phone?");
-            else ShowPrinters(found);
-        });
+        Work("Scanning, about 10 seconds...", delegate { found = BtFinder.Scan(); },
+            delegate(Exception error) {
+                UpdateStrip();
+                if (error != null) ShowConnection("Scanning failed: " + error.Message);
+                else if (found.Count == 0) ShowConnection("No P3100D found. Is it switched on, and not connected to a phone?");
+                else ShowPrinters(found);
+            });
     }
 
     // then is called when the connection is open.
@@ -1065,14 +1309,17 @@ class MainForm : Form
         var id = printers.SelectedItem as PrinterId;
         if (busy != null || printer != null || id == null) return;
         Printer p = null;
-        Work("Connecting...", delegate { p = new Printer(id); }, delegate(Exception error)
-        {
-            printer = p;
-            UpdateStrip();
-            ShowConnection(error == null ? null : error.Message);
-            if (error != null) { if (then != null) status.Text = LastResult = "Not printed: " + error.Message; }
-            else if (then != null) then();
-        });
+        Work("Connecting...", delegate { p = new Printer(id); },
+            delegate(Exception error) {
+                printer = p;
+                UpdateStrip();
+                ShowConnection(error == null ? null : error.Message);
+                if (error != null)
+                {
+                    if (then != null) status.Text = LastResult = "Not printed: " + error.Message;
+                }
+                else if (then != null) then();
+            });
     }
 
     void Disconnect(string message)
@@ -1100,50 +1347,88 @@ class MainForm : Form
 
     public void StartPrint()
     {
-        if (!Printer.PrintingAllowed) { status.Text = LastResult = Printer.LockedText; return; }
+        if (!Printer.PrintingAllowed)
+        {
+            status.Text = LastResult = Printer.LockedText;
+            return;
+        }
         if (busy != null || !grid.EndEdit()) return;
         UpdateStrip();
         if (!print.Enabled) return;
         var id = printer != null ? printer.Id : printers.SelectedItem as PrinterId;
-        if (id == null) { status.Text = LastResult = "Click Scan and pick your printer first."; return; }
+        if (id == null)
+        {
+            status.Text = LastResult = "Click Scan and pick your printer first.";
+            return;
+        }
         byte[] strip;
-        try { strip = Strip.Build(labels, (int)gap.Value, Cut); }
-        catch (Exception ex) { status.Text = LastResult = ex.Message; return; }
+        try
+        {
+            strip = Strip.Build(labels, (int)gap.Value, Cut);
+        }
+        catch (Exception ex)
+        {
+            status.Text = LastResult = ex.Message;
+            return;
+        }
         string question = PrintQuestion(labels.Count, total, id);
-        if (question != null && !Confirm(question)) { status.Text = LastResult = "Not printed"; return; }
+        if (question != null && !Confirm(question))
+        {
+            status.Text = LastResult = "Not printed";
+            return;
+        }
         LastResult = null;
-        if (printer != null) Send(strip); else StartConnect(delegate { Send(strip); });
+        if (printer != null) Send(strip);
+        else StartConnect(delegate { Send(strip); });
     }
 
     void Send(byte[] strip)
     {
         printing = true;
-        Work("Printing...", delegate { printer.Print(strip, Say); }, delegate(Exception error)
-        {
-            printing = false;
-            UpdateStrip();
-            if (!printer.StillConnected()) Disconnect("The printer disconnected"); else ShowConnection(null);
-            status.Text = LastResult = error == null ? "Printed"
-                : error is SocketException ? "The connection was lost while printing. If tape is still coming out, switch the printer off now!"
-                : error.Message;
-        });
+        Work("Printing...", delegate { printer.Print(strip, Say); },
+            delegate(Exception error) {
+                printing = false;
+                UpdateStrip();
+                if (!printer.StillConnected()) Disconnect("The printer disconnected");
+                else ShowConnection(null);
+                status.Text = LastResult = error == null ? "Printed"
+                    : error is SocketException           ? "The connection was lost while printing. If tape is still coming out, switch the printer off now!"
+                                                         : error.Message;
+            });
     }
 
-    void Say(string m) { Ui(delegate { status.Text = m; }); }
-    void Ui(MethodInvoker a) { try { BeginInvoke(a); } catch (InvalidOperationException) { } }
+    void Say(string m)
+    {
+        Ui(delegate { status.Text = m; });
+    }
+    void Ui(MethodInvoker a)
+    {
+        try
+        {
+            BeginInvoke(a);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
 
     // ---- settings ----
 
     void LoadSettings()
     {
         Dictionary<string, string> d = Settings.Load();
-        string v; int n;
+        string v;
+        int n;
         if (d.TryGetValue("gap", out v) && int.TryParse(v, out n) && n >= gap.Minimum && n <= gap.Maximum) gap.Value = n;
         if (d.TryGetValue("cutlines", out v) && int.TryParse(v, out n) && n >= 0 && n <= 2) cutLines.SelectedIndex = n;
         if (d.TryGetValue("printer", out v))
         {
             PrinterId id = PrinterId.Load(v);
-            if (id != null) { printers.Items.Add(id); printers.SelectedIndex = 0; }
+            if (id != null)
+            {
+                printers.Items.Add(id);
+                printers.SelectedIndex = 0;
+            }
         }
     }
 
@@ -1160,7 +1445,8 @@ class MainForm : Form
 
 static class Program
 {
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")]
+    static extern bool SetProcessDPIAware();
     [STAThread]
     static void Main()
     {

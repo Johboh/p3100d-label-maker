@@ -20,7 +20,8 @@ static class Tests
     static bool Same(byte[] a, byte[] b)
     {
         if (a.Length != b.Length) return false;
-        for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+        for (int i = 0; i < a.Length; i++)
+            if (a[i] != b[i]) return false;
         return true;
     }
 
@@ -35,10 +36,19 @@ static class Tests
 
     static string Error(Action a)
     {
-        try { a(); return ""; } catch (Exception e) { return e.Message; }
+        try
+        {
+            a();
+            return "";
+        }
+        catch (Exception e)
+        {
+            return e.Message;
+        }
     }
 
-    static T Find<T>(Control parent, Predicate<T> match) where T : Control
+    static T Find<T>(Control parent, Predicate<T> match)
+        where T : Control
     {
         foreach (Control c in parent.Controls)
         {
@@ -62,9 +72,9 @@ static class Tests
 
         var hello = new List<byte>();
         foreach (byte[] c in Printer.Hello(new DateTime(2026, 12, 23, 9, 18, 25))) hello.AddRange(c);
-        Check("connection commands equal the recording", BitConverter.ToString(hello.ToArray()) ==
-            "1F-11-38-1F-11-07-1F-11-09-1F-11-08-1F-11-0E-1F-11-63-1F-11-5E-1F-11-56-" +
-            "1F-11-51-1B-4E-1C-02-1A-0C-17-09-12-19-1F-11-12-1F-11-11");
+        Check("connection commands equal the recording",
+            BitConverter.ToString(hello.ToArray()) ==
+                "1F-11-38-1F-11-07-1F-11-09-1F-11-08-1F-11-0E-1F-11-63-1F-11-5E-1F-11-56-" + "1F-11-51-1B-4E-1C-02-1A-0C-17-09-12-19-1F-11-12-1F-11-11");
 
         byte[] job = Printer.BuildJob(new byte[8 * 300]);
         Check("row count over 255", job[23] == 300 % 256 && job[24] == 300 / 256);
@@ -87,7 +97,8 @@ static class Tests
         byte[] strip = Strip.Build(labels, 10, CutLines.None);
 
         bool blank = true;
-        for (int i = width * 8; i < (width + gap) * 8; i++) if (strip[i] != 0) blank = false;
+        for (int i = width * 8; i < (width + gap) * 8; i++)
+            if (strip[i] != 0) blank = false;
         Check("blank tape between labels", blank);
 
         int wrong = 0;
@@ -105,9 +116,11 @@ static class Tests
         int[] at = Strip.Offsets(labels, 10, CutLines.Everywhere, out total);
         byte[] all = Strip.Build(labels, 10, CutLines.Everywhere);
         Check("cutting lines everywhere: three for two labels", cuts.Count == 3 && cuts[0] == 0 && cuts[2] == total - 1);
-        Check("same distance to all cutting lines", at[0] - cuts[0] == at[1] - cuts[1] && cuts[1] - at[0] == cuts[2] - at[1] - labels[1].Width + labels[0].Width);
+        Check(
+            "same distance to all cutting lines", at[0] - cuts[0] == at[1] - cuts[1] && cuts[1] - at[0] == cuts[2] - at[1] - labels[1].Width + labels[0].Width);
         Check("end lines are printed", all[cuts[0] * 8] == 0xF0 && all[cuts[2] * 8 + 7] == 0xF0 && all.Length == (total + 6) * 8);
-        Check("one label, lines on both sides", Strip.CutRows(new[] { labels[0] }, 2, CutLines.Everywhere).Count == 2 && Strip.CutRows(new[] { labels[0] }, 2, CutLines.Between).Count == 0);
+        Check("one label, lines on both sides",
+            Strip.CutRows(new[] { labels[0] }, 2, CutLines.Everywhere).Count == 2 && Strip.CutRows(new[] { labels[0] }, 2, CutLines.Between).Count == 0);
         Check("no labels, no lines", Strip.CutRows(new Bitmap[0], 2, CutLines.Everywhere).Count == 0);
         Check("fixed length", LabelRenderer.Render(new LabelOptions { Text = "A", LengthMm = 50 }).Width == LabelRenderer.Dots(50));
         Check("refuses more than 7.9 m", Error(() => Strip.Build(new List<Bitmap> { new Bitmap(Strip.MaxRows, 64) }, 0, CutLines.None)) != "");
@@ -116,8 +129,9 @@ static class Tests
     static void Csv(string root)
     {
         var l = Parse("line1;line2;line3;size;bold\r\n0,1 ohm;0603;R1;80%;no\r\n\r\n;;;;\r\n10k;;x\r\n");
-        Check("semicolons, blank rows and defaults", l.Count == 2 && l[0].Text == "0,1 ohm\n0603\nR1" && l[0].SizePercent == 80 && !l[0].Bold
-            && l[1].Text == "10k\n\nx" && l[1].Bold && l[1].SizePercent == 100);
+        Check("semicolons, blank rows and defaults",
+            l.Count == 2 && l[0].Text == "0,1 ohm\n0603\nR1" && l[0].SizePercent == 80 && !l[0].Bold && l[1].Text == "10k\n\nx" && l[1].Bold &&
+                l[1].SizePercent == 100);
         l = Parse("a,\"b, \"\"q\"\"\",c\na2");
         Check("no heading row, quotes", l.Count == 2 && l[0].Text == "a\nb, \"q\"\nc" && l[1].Text == "a2");
         l = Parse("Bold\tLine 2\tLine 1\nfalse\tB\tA");
@@ -151,26 +165,30 @@ static class Tests
         int cm20 = LabelRenderer.Dots(200), cm26 = LabelRenderer.Dots(260);
         Check("no question for a short strip", MainForm.PrintQuestion(5, cm20, p) == null);
         Check("asks before a long strip", MainForm.PrintQuestion(20, cm26, p).Contains("about 31 cm"));
-        Check("asks before using an untested model", MainForm.PrintQuestion(1, 100, new PrinterId { Name = "P3100", Address = 1 }).Contains("only been tested"));
+        Check(
+            "asks before using an untested model", MainForm.PrintQuestion(1, 100, new PrinterId { Name = "P3100", Address = 1 }).Contains("only been tested"));
     }
 
     // Text of all suggested labels, "line1|line2|line3", in one string.
     static string Suggested(Bom b)
-    {
-        using (var f = new BomForm(b, new LabelOptions[0]))
-            return string.Join(" ; ", f.Labels().ConvertAll(o => string.Join("|", o.Lines())).ToArray());
-    }
+    { using (var f = new BomForm(b, new LabelOptions[0])) return string.Join(" ; ", f.Labels().ConvertAll(o => string.Join("|", o.Lines())).ToArray()); }
 
     static void Boms(string root)
     {
         Bom b = Bom.Load(Path.Combine(root, "examples", "bom-kicad.csv"));
-        Check("KiCad BOM", b.Format == "KiCad BOM" && Suggested(b) == "10uF|10V X5R|0603 ; 100nF|50V X7R|0603 ; Red|Red LED|0603 ; 10k|1/10W|0603 ; 330R|1/10W|0603 ; AMS1117-3.3|3.3V 1A LDO|SOT-223-3 ; TMP1075|Temp sensor I2C|VSSOP-8");
+        Check("KiCad BOM",
+            b.Format == "KiCad BOM" &&
+                Suggested(b) ==
+                    "10uF|10V X5R|0603 ; 100nF|50V X7R|0603 ; Red|Red LED|0603 ; 10k|1/10W|0603 ; 330R|1/10W|0603 ; AMS1117-3.3|3.3V 1A LDO|SOT-223-3 ; TMP1075|Temp sensor I2C|VSSOP-8");
         b = Bom.Load(Path.Combine(root, "examples", "bom-jlcpcb.csv"));
-        Check("JLCPCB BOM", b.Format == "JLCPCB BOM" && Suggested(b).StartsWith("10uF|C19702|0603 ; 100nF|C14663|0603 ; ") && Suggested(b).EndsWith("2.2uH|C279871|1008 ; TMP1075|C2864807|VSSOP-8"));
+        Check("JLCPCB BOM",
+            b.Format == "JLCPCB BOM" && Suggested(b).StartsWith("10uF|C19702|0603 ; 100nF|C14663|0603 ; ") &&
+                Suggested(b).EndsWith("2.2uH|C279871|1008 ; TMP1075|C2864807|VSSOP-8"));
         b = Bom.Parse("Line#,Designator,Qty,Manufacturer,Mfg Part #,Description / Value,Package/Footprint,Type\n" +
             "1,C1,1,X,ABC,10uF 10V X5R MLCC,0603,SMD\n2,R1,1,Y,DEF,100kOhm 1% 1/10W Resistor,0603,SMD\n3,U1,1,Z,TPS63900DSKR,75nA Buck-Boost,WSON-10 2.5x2.5mm,SMD\n4,J1,1,W,HDR,Header,1x6,Through-Hole");
         Check("PCBWay BOM", b.Format == "PCBWay BOM" && Suggested(b) == "10\u00B5F|10V X5R|0603 ; 100k|1/10W|0603 ; TPS63900DSKR|75nA Buck-Boost|WSON-10");
-        b = Bom.Parse("\"Source:\",\"x.kicad_sch\"\n\"Date:\",\"today\"\n\"Tool:\",\"Eeschema\"\n\"Component Count:\",\"3\"\nRef,Qnty,Value,Cmp name,Footprint,Description,Vendor\n\"R1, R2\",2,4k7,R,Resistor_SMD:R_0402_1005Metric,,");
+        b = Bom.Parse(
+            "\"Source:\",\"x.kicad_sch\"\n\"Date:\",\"today\"\n\"Tool:\",\"Eeschema\"\n\"Component Count:\",\"3\"\nRef,Qnty,Value,Cmp name,Footprint,Description,Vendor\n\"R1, R2\",2,4k7,R,Resistor_SMD:R_0402_1005Metric,,");
         Check("KiCad BOM with lines above the headings", b.Rows.Count == 1 && Suggested(b) == "4k7||0402");
         b = Bom.Parse("\"Id\";\"Designator\";\"Footprint\";\"Quantity\";\"Designation\";\"Supplier and ref\";\n1;\"C3,C4\";\"C_0805_2012Metric\";2;\"1uF\";;;");
         Check("KiCad board BOM with semicolons", b.Format == "KiCad BOM" && Suggested(b) == "1uF||0805");
@@ -186,24 +204,30 @@ static class Tests
         Check("Excel file gives a clear message", Error(() => Bom.Load(file)).Contains("Excel"));
         File.Delete(file);
 
-        Check("values from descriptions", Bom.ValueFrom("RES 4.7K OHM 1% 1/10W 0603") == "4.7k" && Bom.ValueFrom("CAP CER 0.1UF 50V X7R 0603") == "0.1\u00B5F" &&
-            Bom.ValueFrom("RES 1M OHM 1%") == "1M" && Bom.ValueFrom("RES 100 OHM 1%") == "100R" && Bom.ValueFrom("32.768kHz crystal") == "32.768kHz" && Bom.ValueFrom("Load switch 2A") == "");
+        Check("values from descriptions",
+            Bom.ValueFrom("RES 4.7K OHM 1% 1/10W 0603") == "4.7k" && Bom.ValueFrom("CAP CER 0.1UF 50V X7R 0603") == "0.1\u00B5F" &&
+                Bom.ValueFrom("RES 1M OHM 1%") == "1M" && Bom.ValueFrom("RES 100 OHM 1%") == "100R" && Bom.ValueFrom("32.768kHz crystal") == "32.768kHz" &&
+                Bom.ValueFrom("Load switch 2A") == "");
         b = Bom.Parse("Designator,Description,Package,Mfg Part #\nL1,\"2.2uH Shielded Inductor, 2A\",1008,ABC");
         Check("value is not repeated on line 2", Suggested(b) == "2.2\u00B5H|Shielded|1008");
         string packages = "";
-        foreach (string p in new[] { "LED_SMD:LED_0603_1608Metric", "L_1008_2520Metric", "SOT-23", "SOT-23-6", "WSON-10-1EP_2.5x2.5mm_P0.5mm_EP1.2x2mm", "ESP32-H2-MINI-1", "Crystal_SMD_3215-2Pin_3.2x1.5mm", "0603", "" }) packages += Bom.ShortPackage(p) + ",";
+        foreach (string p in new[] { "LED_SMD:LED_0603_1608Metric", "L_1008_2520Metric", "SOT-23", "SOT-23-6", "WSON-10-1EP_2.5x2.5mm_P0.5mm_EP1.2x2mm",
+                     "ESP32-H2-MINI-1", "Crystal_SMD_3215-2Pin_3.2x1.5mm", "0603", "" })
+            packages += Bom.ShortPackage(p) + ",";
         Check("short package names", packages == "0603,1008,SOT-23,SOT-23-6,WSON-10,ESP32-H2-MINI-1,3215,0603,,");
 
         b = Bom.Parse("Comment,Designator,Footprint\n10k,R1,R_0603_1608Metric\n10k,R9,R_0603_1608Metric\n22k,R2,R_0603_1608Metric");
         Check("identical parts share a label", Suggested(b) == "10k||0603 ; 22k||0603");
-        using (var f = new BomForm(b, new[] { new LabelOptions { Text = "22k\n\n0603" } })) Check("parts already in the list are left out", f.Labels().Count == 1);
+        using (var f = new BomForm(b, new[] { new LabelOptions { Text = "22k\n\n0603" } }))
+            Check("parts already in the list are left out", f.Labels().Count == 1);
         using (var f = new BomForm(b, new LabelOptions[0]))
         {
             f.Choose(1, "Column: Designator");
             Check("another column on line 2", f.Labels().Count == 3 && f.Labels()[1].Text == "10k\nR9\n0603");
         }
-        Check("tells BOMs from label lists", Bom.LooksLikeBom(File.ReadAllText(Path.Combine(root, "examples", "bom-jlcpcb.csv"))) &&
-            !Bom.LooksLikeBom(File.ReadAllText(Path.Combine(root, "examples", "components.csv"))) && !Bom.LooksLikeBom("line1,line2\na,b"));
+        Check("tells BOMs from label lists",
+            Bom.LooksLikeBom(File.ReadAllText(Path.Combine(root, "examples", "bom-jlcpcb.csv"))) &&
+                !Bom.LooksLikeBom(File.ReadAllText(Path.Combine(root, "examples", "components.csv"))) && !Bom.LooksLikeBom("line1,line2\na,b"));
     }
 
     static void Window(string root, bool screenshots)
@@ -226,7 +250,11 @@ static class Tests
             f.ShowPrinters(new List<PrinterId> { demo });
             Check("one printer is picked", Find<ComboBox>(f, x => true).SelectedItem == demo && Find<Button>(f, x => x.Text == "Connect").Enabled);
             string asked = null;
-            f.Confirm = delegate(string q) { asked = q; return false; };
+            f.Confirm = delegate(string q)
+            {
+                asked = q;
+                return false;
+            };
             f.StartPrint();
             Check("a long strip is not printed after No", asked != null && f.LastResult == "Not printed");
         }

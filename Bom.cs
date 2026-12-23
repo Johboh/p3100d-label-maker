@@ -21,12 +21,15 @@ class Bom
         { "value", new[] { "value", "val", "comment", "designation" } },
         { "footprint", new[] { "footprint", "package", "packagefootprint", "footprintpackage", "packagecase", "case" } },
         { "description", new[] { "description", "desc", "descriptionvalue" } },
-        { "mpn", new[] { "mpn", "manufacturerpartnumber", "manufacturerpart#", "manufacturerpart", "mfgpart#", "mfgpartnumber", "mfrpart#", "mfrpartnumber", "mfrpart", "partnumber" } },
-        { "supplier", new[] { "lcscpart#", "lcscpartnumber", "lcscpart", "lcsc#", "lcsc", "jlcpcbpart#", "jlcpcbpart", "jlcpart#", "supplierpart", "supplierandref", "digikeypart#", "mouserpart#" } },
-        { "quantity", new[] { "quantity", "qty", "qnty", "quantityperpcb" } },
-        { "dnp", new[] { "dnp", "dni", "dnf", "donotpopulate" } },
-        { "exclude", new[] { "excludefrombom" } },
-        { "type", new[] { "type", "mountingtype", "mounttype" } } };
+        { "mpn",
+            new[] { "mpn", "manufacturerpartnumber", "manufacturerpart#", "manufacturerpart", "mfgpart#", "mfgpartnumber", "mfrpart#", "mfrpartnumber",
+                "mfrpart", "partnumber" } },
+        { "supplier",
+            new[] { "lcscpart#", "lcscpartnumber", "lcscpart", "lcsc#", "lcsc", "jlcpcbpart#", "jlcpcbpart", "jlcpart#", "supplierpart", "supplierandref",
+                "digikeypart#", "mouserpart#" } },
+        { "quantity", new[] { "quantity", "qty", "qnty", "quantityperpcb" } }, { "dnp", new[] { "dnp", "dni", "dnf", "donotpopulate" } },
+        { "exclude", new[] { "excludefrombom" } }, { "type", new[] { "type", "mountingtype", "mounttype" } }
+    };
 
     public string[] Columns;
     public List<string[]> Rows = new List<string[]>();
@@ -38,15 +41,28 @@ class Bom
     public static Bom Parse(string text)
     {
         // The right separator is the one that gives the most known headings. KiCad can write lines above the headings.
-        List<string[]> best = null; int bestRow = -1, bestScore = 0;
+        List<string[]> best = null;
+        int bestRow = -1, bestScore = 0;
         foreach (char d in new[] { ',', ';', '\t' })
         {
             List<string[]> rows;
-            try { rows = CsvLabels.Split(text, d, new List<int>()); } catch (Exception) { continue; }
+            try
+            {
+                rows = CsvLabels.Split(text, d, new List<int>());
+            }
+            catch (Exception)
+            {
+                continue;
+            }
             for (int i = 0; i < rows.Count && i < 25; i++)
             {
                 int score = Roles(rows[i]).Count;
-                if (score > bestScore) { best = rows; bestRow = i; bestScore = score; }
+                if (score > bestScore)
+                {
+                    best = rows;
+                    bestRow = i;
+                    bestScore = score;
+                }
             }
         }
         var b = new Bom();
@@ -91,7 +107,11 @@ class Bom
             foreach (string name in h.Value)
             {
                 int i = Array.IndexOf(keys, name);
-                if (i >= 0) { found[h.Key] = i; break; }
+                if (i >= 0)
+                {
+                    found[h.Key] = i;
+                    break;
+                }
             }
         return found;
     }
@@ -108,7 +128,11 @@ class Bom
     }
 
     public bool Has(string name) { return role.ContainsKey(name); }
-    string Cell(string[] row, string name) { int i; return role.TryGetValue(name, out i) ? row[i] : ""; }
+    string Cell(string[] row, string name)
+    {
+        int i;
+        return role.TryGetValue(name, out i) ? row[i] : "";
+    }
     public string Designators(string[] row) { return Cell(row, "designator"); }
 
     // "C1,C16" -> "C"
@@ -181,7 +205,8 @@ class Bom
         string rest = Regex.Replace(d, @"^\d+(\.\d+)?\s*[pnuµμmkM]?(ohms?|Ω|F|H|Hz)\b[\s,;]*", "", RegexOptions.IgnoreCase);
         if (rest != "") d = rest;
         if (d != "" && d != value) return Shorten(d);
-        foreach (string other in new[] { Cell(r, "mpn"), Cell(r, "supplier") }) if (other != "" && other != value) return other;
+        foreach (string other in new[] { Cell(r, "mpn"), Cell(r, "supplier") })
+            if (other != "" && other != value) return other;
         return "";
     }
 
@@ -219,7 +244,8 @@ class Bom
         if (!Regex.IsMatch(Cell(r, "dnp"), no, RegexOptions.IgnoreCase)) return "not fitted";
         if (!Regex.IsMatch(Cell(r, "exclude"), no, RegexOptions.IgnoreCase)) return "excluded from BOM";
         string all = Cell(r, "footprint") + " " + Cell(r, "type");
-        if (Regex.IsMatch(Prefix(r), "^(TP|FID|H|MH|LOGO)$") || Regex.IsMatch(all, "TestPoint|MountingHole|Fiducial", RegexOptions.IgnoreCase)) return "not a part";
+        if (Regex.IsMatch(Prefix(r), "^(TP|FID|H|MH|LOGO)$") || Regex.IsMatch(all, "TestPoint|MountingHole|Fiducial", RegexOptions.IgnoreCase))
+            return "not a part";
         if (Regex.IsMatch(all, @"PinHeader|PinSocket|THT|through.?hole", RegexOptions.IgnoreCase)) return "through-hole";
         return "";
     }
@@ -231,9 +257,9 @@ class BomForm : Form
     readonly HashSet<string> existing;      // texts of labels already in the list
     readonly ComboBox[] lines = new ComboBox[3];
     readonly CheckBox merge = new CheckBox { Text = "One label for identical parts, also when it is already in the list", AutoSize = true, Checked = true };
-    readonly DataGridView grid = new DataGridView {
-        Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false, RowHeadersVisible = false,
-        BackgroundColor = SystemColors.Window, SelectionMode = DataGridViewSelectionMode.FullRowSelect, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+    readonly DataGridView grid = new DataGridView { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+        AllowUserToResizeRows = false, RowHeadersVisible = false, BackgroundColor = SystemColors.Window,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
         ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize };
     readonly Button ok = new Button { AutoSize = true, Height = 32, DialogResult = DialogResult.OK };
     bool loading;
@@ -273,10 +299,12 @@ class BomForm : Form
         layout.Controls.Add(grid);
         var cancel = new Button { Text = "Cancel", AutoSize = true, Height = 32, DialogResult = DialogResult.Cancel };
         var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-        buttons.Controls.Add(ok); buttons.Controls.Add(cancel);
+        buttons.Controls.Add(ok);
+        buttons.Controls.Add(cancel);
         layout.Controls.Add(buttons);
         Controls.Add(layout);
-        AcceptButton = ok; CancelButton = cancel;
+        AcceptButton = ok;
+        CancelButton = cancel;
 
         grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Import", FillWeight = 32 });
         foreach (string h in new[] { "Parts", "Line 1", "Line 2", "Line 3", "Left out because" })
@@ -289,7 +317,10 @@ class BomForm : Form
             grid.Rows.Add(why == "", bom.Designators(r), "", "", "", why);
         }
         loading = false;
-        grid.CurrentCellDirtyStateChanged += delegate { if (grid.IsCurrentCellDirty) grid.CommitEdit(DataGridViewDataErrorContexts.Commit); };
+        grid.CurrentCellDirtyStateChanged += delegate
+        {
+            if (grid.IsCurrentCellDirty) grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
+        };
         grid.CellValueChanged += delegate { ShowCount(); };
         merge.CheckedChanged += delegate { ShowCount(); };
         ShowLines();
@@ -297,7 +328,12 @@ class BomForm : Form
 
     public void Choose(int line, string field)
     {
-        for (int i = 0; i < lines[line].Items.Count; i++) if (lines[line].Items[i].ToString() == field) { lines[line].SelectedIndex = i; return; }
+        for (int i = 0; i < lines[line].Items.Count; i++)
+            if (lines[line].Items[i].ToString() == field)
+            {
+                lines[line].SelectedIndex = i;
+                return;
+            }
         throw new ArgumentException(field);
     }
 

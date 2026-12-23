@@ -119,7 +119,16 @@ Run `build.cmd`. It uses the C# compiler included with 64-bit Windows, so there 
 Run `test.cmd` for the tests. They never contact a printer. They check, among other things, that the print data equals two recorded prints byte for byte.
 `test.cmd screenshots` also updates the pictures in this file.
 
-GitHub builds and tests every change. When a release is published with a tag such as `v1.2.3`, the same workflow gives the program that version number and attaches `LabelPrinter.exe` to the release.
+Run `format-code.cmd` to format the code, or `format-code.cmd check` to only check it. This needs clang-format 23.1.5: `pip install clang-format==23.1.5`.
+To check the formatting before every commit, run this once in your copy of the repository:
+
+```
+git config core.hooksPath .githooks
+```
+
+GitHub checks the formatting, builds and runs the tests on every push and pull request. Pull requests from others start after approval.
+
+When a release is published with a tag such as `v1.2.3`, the same workflow gives the program that version number and attaches `LabelPrinter.exe` to the release. The file appears a minute or two after publishing.
 
 ## Licence
 
