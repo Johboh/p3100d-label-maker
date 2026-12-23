@@ -1,18 +1,21 @@
 # P3100D label maker
 
-A small Windows app for printing labels on the **Phomemo P3100D** Bluetooth label maker with 12 mm continuous tape.
-It prints many different labels as one strip, so you only lose the blank tape at the ends once.
+Turns a bill of materials (BOM) into labels for your SMD component boxes, and prints them on a **Phomemo P3100D** Bluetooth label maker with 12 mm continuous tape.
+All labels are printed as one strip, so you only lose the blank tape at the ends once.
 
-![Component labels with cutting lines](docs/screenshot-components.png)
+![Component labels with cutting lines](docs/screenshot-labels.png)
 
-- Up to three lines per label, with font, size, bold, fixed length and copies
-- Import and save label lists as CSV
+- Imports BOMs from KiCad, JLCPCB, PCBWay, DigiKey and similar CSV files
+- You choose what goes on each of the three lines, with suggestions already filled in
+- Identical parts share one label, also across several BOMs
+- Every label can be edited: text, font, size, bold, fixed length and copies
+- Cutting lines between the labels, or around all of them
 - Preview of the whole strip, with its length
 - Scan for printers, pick one, and see whether it is connected
 - Asks before it prints a long strip
 - One small `.exe`: no installation, no driver, and no pairing in Windows
 
-![Labels with different fonts and sizes](docs/screenshot-styles.png)
+![Choosing what to print from a BOM](docs/screenshot-bom.png)
 
 ## Download
 
@@ -25,8 +28,8 @@ The program is not signed, so Windows may warn you the first time you start it.
 
 1. Switch the printer on, and close the Phomemo phone app if it is connected.
 2. Click **Scan**, pick your printer and click **Connect**. The app remembers the printer for next time.
-3. Type your labels in the list, or click **Import CSV...**.
-4. Set the space between labels. For small labels, 2 mm with **Cutting lines** works well.
+3. Click **Import BOM...** and choose what goes on each line, or type your own labels in the list.
+4. Set the space between labels and the cutting lines: none, between the labels, or everywhere, which adds a line before the first and after the last label.
 5. Check the preview and the length, then click **Print**. If the printer is not connected, the app connects first.
 
 The app asks before it uses 30 cm of tape or more. Click **Disconnect** when you want to use the printer from your phone.
@@ -35,7 +38,28 @@ A printer that is switched off can still show up in the scan, because Windows re
 
 Each print also uses about 5 cm of blank tape: roughly 2.5 cm before the first label and 2.5 cm after the last one.
 
-## CSV format
+## BOM files
+
+The app finds the columns by their headings, so the usual exports work as they are:
+
+| From | Used for the labels |
+|---|---|
+| KiCad (schematic or board BOM) | Value, Description, Footprint |
+| JLCPCB | Comment, JLCPCB or LCSC part number, Footprint |
+| PCBWay | Description, manufacturer part number, Package |
+| DigiKey | Manufacturer part number |
+
+- **Value or part number** uses the value, or takes it from the description, such as `10µF` from `10uF 10V X5R MLCC`.
+- **Rating or description** gives `10V X5R` for capacitors and `1/10W` for resistors. Other parts get the start of the description, or a part number.
+- **Package** shortens footprints, such as `C_0603_1608Metric` to `0603`.
+- You can also pick any column as it is. A file without headings works too, with columns by number.
+- Parts that are not fitted, through-hole parts, test points and mounting holes start unticked.
+
+The file must be CSV, with commas, semicolons or tabs. Save Excel files as CSV first. There are sample BOMs in [examples](examples).
+
+## Label lists
+
+**Save labels...** and **Open labels...** keep your finished labels in a CSV file, which you can also write yourself:
 
 ```csv
 line1,line2,line3,size,bold,font,length,copies
@@ -53,7 +77,7 @@ Fragile,"Glass, handle with care",,90,no,Georgia,0,2
 | `copies` | 1 to 99 | 1 |
 
 Columns can be in any order when the first row has these names. Commas, semicolons and tabs all work as separators.
-There are examples in [examples](examples). The first picture shows [components.csv](examples/components.csv), made for boxes with electronic components.
+The first picture shows [components.csv](examples/components.csv).
 
 ## Before you print
 

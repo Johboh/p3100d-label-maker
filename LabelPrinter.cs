@@ -1,4 +1,4 @@
-﻿// Simple 12 mm label app for the Phomemo P3100D over Bluetooth Classic (RFCOMM).
+﻿// Prints labels for component storage on 12 mm tape with the Phomemo P3100D, over Bluetooth Classic (RFCOMM).
 // The print data follows a recording of the Phomemo phone app printing on a P3100D (2026-12-23).
 // Build: run build.cmd (uses the C# compiler included with Windows).
 using System;
@@ -419,41 +419,52 @@ class Printer : IDisposable
     public void Dispose() { s.Close(); }
 }
 
+enum CutLines { None, Between, Everywhere }     // Everywhere: also before the first and after the last label
+
 // All labels on one piece of tape, with blank tape between them.
 static class Strip
 {
     public const int MaxRows = 56000;   // 7.9 m; the print command cannot describe more than 65535 rows
 
-    public static int[] Offsets(IList<Bitmap> labels, int gapMm, out int total)
+    public static int[] Offsets(IList<Bitmap> labels, int gapMm, CutLines cut, out int total)
     {
+        int gap = LabelRenderer.Dots(gapMm);
+        bool ends = cut == CutLines.Everywhere && labels.Count > 0;
         var at = new int[labels.Count];
-        total = 0;
+        total = ends ? gap / 2 : 0;
         for (int i = 0; i < labels.Count; i++)
         {
-            if (i > 0) total += LabelRenderer.Dots(gapMm);
+            if (i > 0) total += gap;
             at[i] = total;
             total += labels[i].Width;
         }
+        if (ends) total += gap - gap / 2 + 1;
         return at;
+    }
+
+    // The rows with a cutting line. All labels get the same distance to the lines around them.
+    public static List<int> CutRows(IList<Bitmap> labels, int gapMm, CutLines cut)
+    {
+        int total, half = LabelRenderer.Dots(gapMm) / 2;
+        int[] at = Offsets(labels, gapMm, cut, out total);
+        var rows = new List<int>();
+        for (int i = 0; i < at.Length; i++)
+            if (cut == CutLines.Everywhere || (cut == CutLines.Between && i > 0)) rows.Add(at[i] - half);
+        if (cut == CutLines.Everywhere && at.Length > 0) rows.Add(total - 1);
+        return rows;
     }
 
     const int Tail = 6;     // blank rows, so the end margin equals the phone app's
 
-    public static byte[] Build(IList<Bitmap> labels, int gapMm, bool cutLines)
+    public static byte[] Build(IList<Bitmap> labels, int gapMm, CutLines cut)
     {
         int total;
-        int[] at = Offsets(labels, gapMm, out total);
+        int[] at = Offsets(labels, gapMm, cut, out total);
         if (total + Tail > MaxRows) throw new Exception("That is more than 7.9 m of tape. Print fewer labels at a time.");
         var data = new byte[(total + Tail) * 8];
-        for (int i = 0; i < labels.Count; i++)
-        {
-            LabelRenderer.ToRaster(labels[i]).CopyTo(data, at[i] * 8);
-            if (cutLines && i > 0)
-            {
-                int row = at[i] - LabelRenderer.Dots(gapMm) / 2;
-                for (int c = 0; c < 8; c++) data[row * 8 + c] |= 0xF0;
-            }
-        }
+        for (int i = 0; i < labels.Count; i++) LabelRenderer.ToRaster(labels[i]).CopyTo(data, at[i] * 8);
+        foreach (int row in CutRows(labels, gapMm, cut))
+            for (int c = 0; c < 8; c++) data[row * 8 + c] |= 0xF0;
         return data;
     }
 }
@@ -463,15 +474,19 @@ static class CsvLabels
 {
     static readonly string[] Columns = { "line1", "line2", "line3", "size", "bold", "font", "length", "copies" };
 
-    public static List<LabelOptions> Load(string path, List<string> ignored)
+    public static List<LabelOptions> Load(string path, List<string> ignored) { return Parse(ReadText(path), ignored); }
+
+    public static string ReadText(string path)
     {
         byte[] raw;
         using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))   // may be open in Excel
         using (var m = new MemoryStream()) { f.CopyTo(m); raw = m.ToArray(); }
+        if (raw.Length > 1 && raw[0] == 'P' && raw[1] == 'K') throw new Exception("This is an Excel file. Save it as CSV first.");
+        if (raw.Length > 1 && raw[0] == 0xFF && raw[1] == 0xFE) return Encoding.Unicode.GetString(raw, 2, raw.Length - 2);     // EasyEDA
         string text;
         try { text = new UTF8Encoding(false, true).GetString(raw); }
         catch (DecoderFallbackException) { text = Encoding.Default.GetString(raw); }
-        return Parse(text.TrimStart('\uFEFF'), ignored);
+        return text.TrimStart('\uFEFF');
     }
 
     public static List<LabelOptions> Parse(string text, List<string> ignored)
@@ -562,7 +577,7 @@ static class CsvLabels
     }
 
     // Comma, semicolon (Excel in many countries) or tab: whichever the first line uses most.
-    static char Delimiter(string text)
+    public static char Delimiter(string text)
     {
         int comma = 0, semi = 0, tab = 0; bool quoted = false;
         foreach (char ch in text.TrimStart('\r', '\n'))
@@ -578,7 +593,7 @@ static class CsvLabels
         return semi > 0 && semi >= comma ? ';' : ',';
     }
 
-    static List<string[]> Split(string text, char delimiter, List<int> lineNos)
+    public static List<string[]> Split(string text, char delimiter, List<int> lineNos)
     {
         var rows = new List<string[]>(); var row = new List<string>(); var cell = new StringBuilder();
         bool quoted = false; int line = 1, start = 1;
@@ -625,7 +640,7 @@ class MainForm : Form
     readonly Label connection = new Label { AutoSize = true };
     readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 2000 };
     readonly NumericUpDown gap = new NumericUpDown { Minimum = 0, Maximum = 50, Value = 2, Width = 60 };
-    readonly CheckBox cutLines = new CheckBox { Text = "Cutting lines", AutoSize = true, Checked = true };
+    readonly ComboBox cutLines = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
     readonly PreviewPanel preview = new PreviewPanel { Dock = DockStyle.Fill, BackColor = Color.Gainsboro };
     readonly HScrollBar scroll = new HScrollBar { Dock = DockStyle.Bottom };
     readonly Button print = new Button { Text = "Print", Width = 120, Height = 36 };
@@ -663,6 +678,8 @@ class MainForm : Form
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "copies", HeaderText = "Copies", FillWeight = 38 });
         foreach (DataGridViewColumn c in grid.Columns) c.SortMode = DataGridViewColumnSortMode.NotSortable;
 
+        cutLines.Items.AddRange(new object[] { "None", "Between labels", "Everywhere" });     // same order as CutLines
+        cutLines.SelectedIndex = (int)CutLines.Between;
         LoadSettings();
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(10) };
@@ -676,10 +693,10 @@ class MainForm : Form
         var view = new Panel { Dock = DockStyle.Fill };
         view.Controls.Add(preview); view.Controls.Add(scroll);
         layout.Controls.Add(Row(Cap("Printer"), printers, scan, connect, dot, connection));
-        layout.Controls.Add(Row(Btn("Import CSV...", ImportClick), Btn("Save CSV...", SaveClick), Btn("Add label", AddClick),
+        layout.Controls.Add(Row(Btn("Import BOM...", BomClick), Btn("Open labels...", ImportClick), Btn("Save labels...", SaveClick), Btn("Add label", AddClick),
                                 Btn("Duplicate", DuplicateClick), Btn("Remove", RemoveClick), Btn("Clear all", ClearClick)));
         layout.Controls.Add(grid);
-        layout.Controls.Add(Row(Cap("Space between labels, mm"), gap, cutLines));
+        layout.Controls.Add(Row(Cap("Space between labels, mm"), gap, Cap("   Cutting lines"), cutLines));
         layout.Controls.Add(view);
         layout.Controls.Add(Row(print, status));
         Controls.Add(layout);
@@ -702,7 +719,7 @@ class MainForm : Form
         grid.DataError += delegate(object o, DataGridViewDataErrorEventArgs e) { e.ThrowException = false; };
         grid.CurrentCellChanged += delegate { ShowCurrent(); };
         gap.ValueChanged += delegate { UpdateStrip(); SaveSettings(); };
-        cutLines.CheckedChanged += delegate { UpdateStrip(); SaveSettings(); };
+        cutLines.SelectedIndexChanged += delegate { UpdateStrip(); SaveSettings(); };
         preview.Paint += PaintPreview;
         preview.Resize += delegate { SetScroll(); };
         scroll.ValueChanged += delegate { preview.Invalidate(); };
@@ -722,6 +739,8 @@ class MainForm : Form
 
         AddLabels(new[] { new LabelOptions { Text = "Hello" } });
     }
+
+    CutLines Cut { get { return (CutLines)cutLines.SelectedIndex; } }
 
     static Label Cap(string t) { return new Label { Text = t, AutoSize = true }; }
     static Button Btn(string t, EventHandler h) { var b = new Button { Text = t, AutoSize = true }; b.Click += h; return b; }
@@ -816,17 +835,41 @@ class MainForm : Form
         }
     }
 
+    void BomClick(object s, EventArgs e)
+    {
+        using (var d = new OpenFileDialog { Title = "Import BOM", Filter = "BOM files (CSV)|*.csv;*.txt;*.tsv|All files|*.*" })
+        {
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+            try
+            {
+                Bom bom = Bom.Load(d.FileName);
+                if (bom.Rows.Count == 0) throw new Exception("The file contains no parts.");
+                grid.EndEdit();
+                using (var f = new BomForm(bom, AllLabels())) if (f.ShowDialog(this) == DialogResult.OK) AddImported(f.Labels());
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Nothing was imported", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+    }
+
     // Adds the labels to the list. The untouched "Hello" example is replaced.
     public void ImportFile(string path)
     {
         var ignored = new List<string>();
-        List<LabelOptions> list = CsvLabels.Load(path, ignored);
+        string text = CsvLabels.ReadText(path);
+        if (Bom.LooksLikeBom(text)) throw new Exception("This looks like a BOM. Use Import BOM instead.");
+        List<LabelOptions> list = CsvLabels.Parse(text, ignored);
         if (list.Count == 0) throw new Exception("The file contains no labels.");
         grid.EndEdit();
+        AddImported(list);
+        if (ignored.Count > 0) status.Text += " Ignored columns: " + string.Join(", ", ignored.ToArray());
+    }
+
+    public void AddImported(List<LabelOptions> list)
+    {
         List<LabelOptions> now = AllLabels();
         if (now.Count == 1 && now[0].Key() == new LabelOptions { Text = "Hello" }.Key()) ClearRows();
         AddLabels(list);
-        status.Text = "Imported " + list.Count + " labels. " + Summary() + (ignored.Count > 0 ? " Ignored columns: " + string.Join(", ", ignored.ToArray()) : "");
+        status.Text = "Imported " + list.Count + " labels. " + Summary();
     }
 
     void SaveClick(object s, EventArgs e)
@@ -894,7 +937,7 @@ class MainForm : Form
         }
         foreach (var old in cache) if (!next.ContainsKey(old.Key)) old.Value.Dispose();
         cache = next; labels = list; labelRow = rows;
-        offsets = Strip.Offsets(labels, (int)gap.Value, out total);
+        offsets = Strip.Offsets(labels, (int)gap.Value, Cut, out total);
         print.Enabled = Printer.PrintingAllowed && busy == null && error == null && labels.Count > 0 && total <= Strip.MaxRows;
         status.Text = error ?? Summary();
         SetScroll();
@@ -935,17 +978,20 @@ class MainForm : Form
         Graphics g = e.Graphics;
         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
         g.PixelOffsetMode = PixelOffsetMode.Half;
-        int half = LabelRenderer.Dots((int)gap.Value) / 2;
         for (int i = 0; i < labels.Count; i++)
         {
             float x = 5 + (offsets[i] - scroll.Value) * z;
             if (x > preview.ClientSize.Width) break;
-            if (x + labels[i].Width * z < -half * z - 1) continue;
+            if (x + labels[i].Width * z < 0) continue;
             g.DrawImage(labels[i], new RectangleF(x, 5, labels[i].Width * z, LabelRenderer.Head * z),
                         new RectangleF(0, 0, labels[i].Width, LabelRenderer.Head), GraphicsUnit.Pixel);
-            if (cutLines.Checked && i > 0)
-                using (var pen = new Pen(Color.Black) { DashStyle = DashStyle.Dash }) g.DrawLine(pen, x - half * z, 5, x - half * z, 5 + LabelRenderer.Head * z);
         }
+        using (var pen = new Pen(Color.Black) { DashStyle = DashStyle.Dash })
+            foreach (int row in Strip.CutRows(labels, (int)gap.Value, Cut))
+            {
+                float x = 5 + (row - scroll.Value) * z;
+                g.DrawLine(pen, x, 5, x, 5 + LabelRenderer.Head * z);
+            }
     }
 
     // ---- connection ----
@@ -1048,7 +1094,7 @@ class MainForm : Form
         var id = printer != null ? printer.Id : printers.SelectedItem as PrinterId;
         if (id == null) { status.Text = LastResult = "Click Scan and pick your printer first."; return; }
         byte[] strip;
-        try { strip = Strip.Build(labels, (int)gap.Value, cutLines.Checked); }
+        try { strip = Strip.Build(labels, (int)gap.Value, Cut); }
         catch (Exception ex) { status.Text = LastResult = ex.Message; return; }
         string question = PrintQuestion(labels.Count, total, id);
         if (question != null && !Confirm(question)) { status.Text = LastResult = "Not printed"; return; }
@@ -1080,7 +1126,7 @@ class MainForm : Form
         Dictionary<string, string> d = Settings.Load();
         string v; int n;
         if (d.TryGetValue("gap", out v) && int.TryParse(v, out n) && n >= gap.Minimum && n <= gap.Maximum) gap.Value = n;
-        if (d.TryGetValue("cutlines", out v)) cutLines.Checked = v != "0";
+        if (d.TryGetValue("cutlines", out v) && int.TryParse(v, out n) && n >= 0 && n <= 2) cutLines.SelectedIndex = n;
         if (d.TryGetValue("printer", out v))
         {
             PrinterId id = PrinterId.Load(v);
@@ -1092,7 +1138,7 @@ class MainForm : Form
     {
         var d = new Dictionary<string, string>();
         d["gap"] = ((int)gap.Value).ToString();
-        d["cutlines"] = cutLines.Checked ? "1" : "0";
+        d["cutlines"] = cutLines.SelectedIndex.ToString();
         var id = printers.SelectedItem as PrinterId;
         if (id != null) d["printer"] = id.Save();
         Settings.Save(d);
