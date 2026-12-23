@@ -120,11 +120,6 @@ Run `test.cmd` for the tests. They never contact a printer. They check, among ot
 `test.cmd screenshots` also updates the pictures in this file.
 
 Run `format-code.cmd` to format the code, or `format-code.cmd check` to only check it. This needs clang-format 23.1.5: `pip install clang-format==23.1.5`.
-To check the formatting before every commit, run this once in your copy of the repository:
-
-```
-git config core.hooksPath .githooks
-```
 
 GitHub checks the formatting, builds and runs the tests on every push and pull request. Pull requests from others start after approval.
 

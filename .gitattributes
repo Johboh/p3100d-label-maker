@@ -1,6 +1,5 @@
 *.cs text eol=lf
 *.cmd text eol=crlf
-.githooks/* text eol=lf
 *.bin binary
 *.png binary
 *.jpg binary

@@ -1,4 +1,0 @@
-#!/bin/sh
-# Stops a commit when the C# code is not formatted. Turn on with: git config core.hooksPath .githooks
-git diff --cached --name-only --diff-filter=ACMR | grep -q -E '\.cs$|^\.clang-format$' || exit 0
-exec cmd.exe //c ".\\format-code.cmd check"
