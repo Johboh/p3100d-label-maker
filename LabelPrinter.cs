@@ -264,19 +264,32 @@ class Printer : IDisposable
     public Printer(PrinterId id)
     {
         Id = id;
-        s = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3);
+        s = OpenSocket(id.Address);
         try
         {
-            try { s.Connect(new BtEndPoint(id.Address, 1)); }
-            catch (SocketException)
-            {
-                throw new Exception("The printer does not answer. Is it switched on, and not connected to a phone?");
-            }
             s.SendTimeout = 30000;
             foreach (byte[] c in Hello(DateTime.Now)) { Send(c); Thread.Sleep(100); }
             CheckStatus();
         }
         catch { s.Close(); throw; }
+    }
+
+    // Right after a disconnect the printer refuses new connections for a moment, so a quick refusal is tried again.
+    // A printer that is switched off takes about 5 seconds to fail, and is tried once.
+    static Socket OpenSocket(ulong address)
+    {
+        DateTime giveUp = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            var socket = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3);
+            try { socket.Connect(new BtEndPoint(address, 1)); return socket; }
+            catch (SocketException)
+            {
+                socket.Close();
+                if (DateTime.UtcNow > giveUp) throw new Exception("The printer does not answer. Is it switched on, and not connected to a phone?");
+            }
+            Thread.Sleep(700);
+        }
     }
 
     // False when the printer was switched off or went out of range. Sends nothing.
