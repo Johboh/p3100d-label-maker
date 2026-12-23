@@ -1,0 +1,10 @@
+# Build output
+*.exe
+*.pdb
+
+# Written by the app next to the program
+printer.txt
+settings.txt
+
+# Your own label lists (the shared ones are in examples/)
+/*.csv
