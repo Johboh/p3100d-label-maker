@@ -1,4 +1,9 @@
 *.cs text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.svg text eol=lf
+*.json text eol=lf
 *.cmd text eol=crlf
 *.bin binary
 *.png binary

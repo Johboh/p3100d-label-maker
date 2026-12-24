@@ -20,3 +20,16 @@ Cpp11BracedListStyle: false
 AlignOperands: DontAlign
 PenaltyBreakAssignment: 200
 BreakStringLiterals: false
+---
+Language: JavaScript
+BasedOnStyle: Google
+ColumnLimit: 160
+Cpp11BracedListStyle: false
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+SpacesBeforeTrailingComments: 4
+AlignTrailingComments: Leave
+ReflowComments: Never
+SortIncludes: Never
+BreakStringLiterals: false
+InsertNewlineAtEOF: true
+LineEnding: LF

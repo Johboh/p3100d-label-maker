@@ -15,11 +15,23 @@ All labels are printed as one strip, so you only lose the blank tape at the ends
 - Preview of the whole strip, with its length
 - Scan for printers, pick one, and see whether it is connected
 - Asks before it prints a long strip
-- One small `.exe`: no installation, no driver, and no pairing in Windows
+- Two versions: a web page for Chrome and Edge, and one small Windows `.exe`. Nothing to install.
 
 ![Choosing what to print from a BOM](docs/screenshot-bom.png)
 
-## Download
+## Web version
+
+Open [johboh.github.io/p3100d-label-maker](https://johboh.github.io/p3100d-label-maker/) in Chrome or Edge on a computer, or in Chrome on Android.
+It does not work on iPhone or iPad.
+
+1. Pair the P3100D in the Bluetooth settings of your computer or phone. This is needed once.
+2. Click **Connect** and pick the printer in the browser's list. The page remembers it.
+3. Import a BOM or add labels, check the preview and click **Print**.
+
+Your files are not sent anywhere: the page has no server, and your label list is only kept in your browser.
+The rest of this file is about the Windows version, but the BOM import, label lists and settings work the same way.
+
+## Windows version
 
 Get `LabelPrinter.exe` from the [latest release](https://github.com/Johboh/p3100d-label-maker/releases/latest).
 It can be anywhere on your PC. Your settings, including the last printer, are saved in `%LOCALAPPDATA%\P3100DLabelMaker`.
@@ -119,11 +131,14 @@ Run `build.cmd`. It uses the C# compiler included with 64-bit Windows, so there 
 Run `test.cmd` for the tests. They never contact a printer. They check, among other things, that the print data equals two recorded prints byte for byte.
 `test.cmd screenshots` also updates the pictures in this file.
 
+The web version is in [web](web): plain HTML and JavaScript, with nothing to build. `test-web.cmd` tests it, and needs Node.js 22 or newer and Chrome or Edge.
+To try it on your PC, run `python -m http.server --directory web` and open `http://localhost:8000`.
+
 Run `format-code.cmd` to format the code, or `format-code.cmd check` to only check it. This needs clang-format 23.1.5: `pip install clang-format==23.1.5`.
 
 GitHub checks the formatting, builds and runs the tests on every push and pull request. Pull requests from others start after approval.
 
-When a release is published with a tag such as `v1.2.3`, the same workflow gives the program that version number and attaches `LabelPrinter.exe` to the release. The file appears a minute or two after publishing.
+When a release is published with a tag such as `v1.2.3`, the same workflow gives the program that version number and attaches `LabelPrinter.exe` to the release. The file appears a minute or two after publishing. The web version is published when `main` changes.
 
 ## Licence
 
