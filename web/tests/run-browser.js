@@ -58,5 +58,13 @@ chrome.kill();
 await closed;
 server.close();
 server.closeAllConnections();
-rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+// Chrome can hold on to its temporary folder for a moment. A folder that stays says nothing about the page.
+for (let i = 0; i < 20 && existsSync(profile); i++) {
+  await new Promise(done => setTimeout(done, 250));
+  try {
+    rmSync(profile, { recursive: true, force: true });
+  } catch (e) {
+    if (i === 19) console.log('Could not remove ' + profile);
+  }
+}
 process.exitCode = /All browser tests passed/.test(text) ? 0 : 1;
