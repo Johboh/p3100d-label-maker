@@ -2,9 +2,10 @@
 import {MAX_ROWS} from './labels.js';
 
 // SAFETY LOCK. A guessed print command once made this printer feed 77 cm of blank tape until its batteries were removed.
-// Keep this false until a short print from the browser has been seen to work.
-export const PRINTING_ALLOWED = false;
-export const LOCKED_TEXT = 'Printing is locked until the first test print has been approved.';
+// The commands below printed correctly from Chrome on 2026-12-24. If they are ever changed, set this to false until a short
+// print with the new commands has been seen to work.
+export const PRINTING_ALLOWED = true;
+export const LOCKED_TEXT = 'Printing is locked until the new print commands have been tested.';
 
 export const SERIAL_PORT_SERVICE = 0x1101;
 
