@@ -21,7 +21,7 @@ All labels are printed as one strip, so you only lose the blank tape at the ends
 
 ## Web version
 
-Open [johboh.github.io/p3100d-label-maker](https://johboh.github.io/p3100d-label-maker/) in Chrome or Edge on a computer, or in Chrome on Android.
+Open [labels.johboh.dev](https://labels.johboh.dev/) in Chrome or Edge on a computer, or in Chrome on Android.
 It does not work on iPhone or iPad.
 
 1. Pair the P3100D in the Bluetooth settings of your computer or phone. This is needed once.
