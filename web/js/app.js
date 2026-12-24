@@ -357,7 +357,9 @@ async function disconnect() {
 async function findRememberedPrinter() {
   if (!supported) return;
   const known = (await navigator.serial.getPorts()).filter(p => p.getInfo().bluetoothServiceClassId !== undefined);
-  if (known.length === 1 && !port) port = known[0];
+  // The answer can be slow. Something newer may already be shown then.
+  if (known.length !== 1 || port || busy !== null) return;
+  port = known[0];
   showConnection();
 }
 

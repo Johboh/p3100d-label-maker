@@ -1,26 +1,4 @@
 # Code format for clang-format. The version is set in format-code.cmd.
-Language: CSharp
-BasedOnStyle: Microsoft
-ColumnLimit: 160
-AllowShortBlocksOnASingleLine: Always
-AllowShortIfStatementsOnASingleLine: AllIfsAndElse
-AllowShortLoopsOnASingleLine: true
-AllowShortLambdasOnASingleLine: All
-SpacesBeforeTrailingComments: 4
-AlignTrailingComments: Leave
-ReflowComments: Never
-SortIncludes: Never
-MaxEmptyLinesToKeep: 1
-InsertNewlineAtEOF: true
-BreakBeforeTernaryOperators: true
-AllowShortFunctionsOnASingleLine: All
-LineEnding: LF
-AlignAfterOpenBracket: DontAlign
-Cpp11BracedListStyle: false
-AlignOperands: DontAlign
-PenaltyBreakAssignment: 200
-BreakStringLiterals: false
----
 Language: JavaScript
 BasedOnStyle: Google
 ColumnLimit: 160

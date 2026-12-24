@@ -1,4 +1,4 @@
-// Labels, CSV and BOMs. Run with test-web.cmd. The same cases as in tests/Tests.cs.
+// Labels, CSV and BOMs. Run with test.cmd.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';

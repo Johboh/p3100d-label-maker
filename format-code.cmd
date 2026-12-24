@@ -1,12 +1,12 @@
 @echo off
-rem Formats all C# and JavaScript code with clang-format. "format-code.cmd check" changes nothing, and fails if something is not formatted.
+rem Formats all JavaScript code with clang-format. "format-code.cmd check" changes nothing, and fails if something is not formatted.
 rem Another version can format differently, so exactly this one is used, here and on GitHub.
 rem Note: "exit /b 1" inside parentheses can be reported as success, so this file uses goto.
 setlocal enabledelayedexpansion
 set "VERSION=23.1.5"
 cd /d "%~dp0"
 set "FILES="
-for %%f in (*.cs tests\*.cs web\js\*.js web\tests\*.js) do set "FILES=!FILES! %%f"
+for %%f in (web\js\*.js web\tests\*.js) do set "FILES=!FILES! %%f"
 
 set "TOOL=clang-format"
 where clang-format >nul 2>nul

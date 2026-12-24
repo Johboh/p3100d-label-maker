@@ -1,4 +1,4 @@
-// Draws labels as black and white dots, with the same layout rules as LabelRenderer in LabelPrinter.cs.
+// Draws labels as black and white dots.
 import {dots, HEAD, labelText} from './labels.js';
 
 const SAFE_HEIGHT = 56;    // 8 mm; the phone app uses about the same

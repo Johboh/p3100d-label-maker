@@ -53,6 +53,8 @@ const late = setTimeout(() => report('FAIL the browser did not answer in 60 seco
 const text = await reported;
 clearTimeout(late);
 console.log(text.trim());
+if (process.env.GITHUB_ACTIONS)
+  for (const line of text.split('\n').filter(l => l.startsWith('FAIL'))) console.log('::error::' + line);
 const closed = new Promise(done => chrome.on('exit', done));
 chrome.kill();
 await closed;

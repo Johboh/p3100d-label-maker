@@ -1,4 +1,4 @@
-// Talks to the P3100D through Web Serial over Bluetooth. The bytes and the order are the same as in LabelPrinter.cs.
+// Talks to the P3100D through Web Serial over Bluetooth. The bytes and their order follow a recording of the Phomemo phone app.
 import {MAX_ROWS} from './labels.js';
 
 // SAFETY LOCK. A guessed print command once made this printer feed 77 cm of blank tape until its batteries were removed.

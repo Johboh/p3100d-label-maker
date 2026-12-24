@@ -1,4 +1,4 @@
-# Checks the formatting, builds and tests every push and pull request.
+# Checks the formatting and tests every push and pull request. Publishes the page when main changes.
 # Pull requests from others wait for approval: Settings > Actions > General > Approval for running fork pull request workflows.
 name: Build
 
@@ -6,8 +6,6 @@ on:
   push:
     branches: ['**']
   pull_request:
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -21,39 +19,18 @@ jobs:
       - name: Check formatting
         run: .\format-code.cmd check
 
-  build:
+  test:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: Build
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          $version = $env:TAG -replace '^v', ''
-          if ($version -and $version -notmatch '^\d+\.\d+\.\d+$') { throw "The release tag must look like v1.2.3" }
-          .\build.cmd $version
-          exit $LASTEXITCODE
       - name: Test
         run: .\test.cmd
-      - uses: actions/upload-artifact@v7
-        with:
-          name: LabelPrinter
-          path: LabelPrinter.exe
-          if-no-files-found: error
 
-  web:
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - name: Test the web version
-        run: .\test-web.cmd
-
-  # Publishes the web version when main changes. Needs Settings > Pages > Source: GitHub Actions.
-  pages:
+  # Needs Settings > Pages > Source: GitHub Actions.
+  publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [format, web]
+    needs: [format, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -65,35 +42,14 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - name: Collect the page
         run: |
           mkdir site
           cp -r web/index.html web/style.css web/icon.svg web/js site/
-          echo "export const VERSION = '$(git describe --tags --always)';" > site/js/version.js
+          echo "export const VERSION = '$(git log -1 --format='%cs, %h')';" > site/js/version.js
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deploy
         uses: actions/deploy-pages@v5
-
-  # Only for releases: attaches the tested program to the release page.
-  attach:
-    if: github.event_name == 'release'
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: LabelPrinter
-      - name: Attach to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" LabelPrinter.exe --clobber

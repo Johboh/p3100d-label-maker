@@ -1,4 +1,4 @@
-// Reads bills of materials from KiCad, JLCPCB, PCBWay, DigiKey and similar CSV files. The same rules as in Bom.cs.
+// Reads bills of materials from KiCad, JLCPCB, PCBWay, DigiKey and similar CSV files.
 import {delimiter, split} from './csv.js';
 import {isEmpty, labelText, newLabel} from './labels.js';
 

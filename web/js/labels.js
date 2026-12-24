@@ -1,4 +1,4 @@
-// Labels, and the strip they are printed on. The same rules as in LabelPrinter.cs.
+// Labels, and the strip they are printed on.
 // A drawn label is { width, dots }: dots has width * 64 bytes, row by row from the top, 1 = black.
 
 export const HEAD = 64;    // dots across the tape: 9 mm in the middle of the 12 mm tape

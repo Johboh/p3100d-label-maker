@@ -7,7 +7,7 @@ import {buildJob, checkJob, hello, Printer} from '../js/printer.js';
 
 import {FakePort, hex, HELLO_BYTES} from './fake-port.js';
 
-const folder = new URL('../../tests/recordings/', import.meta.url);
+const folder = new URL('recordings/', import.meta.url);
 const STATUS = '1f11081f1111';    // battery and tape, asked before every print
 const small = new Uint8Array(80);
 const noLoss = () => assert.fail('the connection was lost');

@@ -1,6 +1,9 @@
 @echo off
-rem Builds and runs the tests. They never contact a printer.
+rem Tests the page. Needs Node.js 22 or newer, and Chrome or Edge. The tests never contact a printer.
+rem Note: "exit /b 1" inside parentheses can be reported as success, so this file does not use it there.
 setlocal
-if not exist "%~dp0build" mkdir "%~dp0build"
-"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /main:Tests /win32icon:"%~dp0app.ico" /out:"%~dp0build\Tests.exe" "%~dp0tests\Tests.cs" "%~dp0LabelPrinter.cs" "%~dp0Bom.cs" || exit /b 1
-"%~dp0build\Tests.exe" "%~dp0." %*
+cd /d "%~dp0web"
+node --test
+if errorlevel 1 exit /b 1
+node tests\run-browser.js
+exit /b %errorlevel%

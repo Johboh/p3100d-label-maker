@@ -1,6 +1,2 @@
-# Build output
-/build/
-*.exe
-
 # Your own label lists (the shared ones are in examples/)
 /*.csv
