@@ -56,6 +56,8 @@
   <div class="settings">
     <label>Space between labels, mm <input id="gap" type="number" min="0" max="50" step="1" value="2"></label>
     <label>Cutting lines <select id="cut"><option value="0">None</option><option value="1" selected>Between labels</option><option value="2">Everywhere</option></select></label>
+    <label class="toggle" title="Shows every label on the lid of a small SMD box, with room for labels up to 21.1 mm wide. Assumes that you cut in the middle of the space between labels."><input id="boxes" type="checkbox"> Show on SMD boxes (21.1 mm)</label>
+    <span id="fit" role="status" hidden></span>
   </div>
   <div id="preview" tabindex="0" role="img" aria-label="Preview of the strip"><canvas></canvas><div id="length"></div></div>
   <div class="print">

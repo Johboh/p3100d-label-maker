@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import {Bom, shortPackage, valueFrom} from '../js/bom.js';
 import {decode, parseLabels, writeLabels} from '../js/csv.js';
-import {buildStrip, CUT, cutRows, dots, HEAD, labelText, MAX_ROWS, newLabel, offsets, printQuestion, toRaster} from '../js/labels.js';
+import {buildStrip, CUT, cutRows, cutWidth, dots, fitsBox, HEAD, labelText, MAX_ROWS, newLabel, offsets, printQuestion, toRaster} from '../js/labels.js';
 
 const example = name => decode(readFileSync(new URL('../../examples/' + name, import.meta.url)));
 const parse = text => parseLabels(text).labels;
@@ -41,6 +41,16 @@ test('strip and cutting lines', () => {
   assert.deepEqual([cutRows([labels[0]], 2, CUT.everywhere).length, cutRows([labels[0]], 2, CUT.between).length], [2, 0]);
   assert.deepEqual(cutRows([], 2, CUT.everywhere), []);
   assert.throws(() => buildStrip([drawn(MAX_ROWS)], 0, CUT.none), /7.9 m/);
+});
+
+test('labels on SMD boxes', () => {
+  const label = width => ({ width, dots: new Uint8Array(width * HEAD) });
+  // The width after cutting is the distance between two cutting lines.
+  const lines = cutRows([label(100), label(100)], 2, CUT.everywhere);
+  assert.equal(cutWidth(label(100), 2), Math.round((lines[1] - lines[0]) / dots(1000) * 10000) / 10);
+  assert.ok(fitsBox(label(dots(19)), 2));
+  assert.ok(!fitsBox(label(dots(19.5)), 2));
+  assert.ok(fitsBox(label(149), 0) && !fitsBox(label(150), 0));    // 21.0 and 21.2 mm
 });
 
 test('asks only before a long strip', () => {

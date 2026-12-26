@@ -13,6 +13,7 @@ All labels are printed as one strip, so you only lose the blank tape at the ends
 - Every label can be edited: text, font, size, bold, fixed length and copies
 - Cutting lines between the labels, or around all of them
 - Preview of the whole strip, with its length
+- Can show every label on an SMD box, so you see before printing whether it fits
 - Asks before it prints a long strip
 - Nothing to install, and your files stay on your computer
 
@@ -28,6 +29,9 @@ Open **[labels.johboh.dev](https://labels.johboh.dev/)** in Chrome or Edge on a 
 4. Click **Import BOM** and choose what goes on each line, or type your own labels in the list.
 5. Set the space between labels and the cutting lines: none, between the labels, or everywhere, which adds a line before the first and after the last label.
 6. Check the preview and the length, then click **Print**.
+
+Tick **Show on SMD boxes** to see each label on the lid of a box like the ones in the photo, with its width after cutting. Labels wider than 21.1 mm are marked in red.
+The width assumes that you cut in the middle of the space between labels, where the cutting lines are.
 
 The page asks before it uses 30 cm of tape or more. Click **Disconnect** when you want to use the printer from your phone.
 

@@ -91,6 +91,23 @@ async function page() {
   await until(() => rows().length === 31, 'the label list');
   check('opens a label list', status().startsWith('Opened 24 labels. 31 labels, '), status());
 
+  check('boxes are hidden at first', $('fit').hidden && !$('boxes').checked);
+  const lengthBefore = status();
+  $('boxes').click();
+  // 'Temp sensor I2C' from the BOM is 22 mm wide. The others fit.
+  check('finds the label that is too wide', !$('fit').hidden && $('fit').textContent === '1 of 31 labels is wider than 21.1 mm', $('fit').textContent);
+  type(rows()[0].querySelector('[title="Length mm"]'), '20');
+  check('a wide label is counted', $('fit').textContent === '2 of 31 labels are wider than 21.1 mm', $('fit').textContent);
+  await new Promise(done => setTimeout(done, 100));
+  const pixels = $('preview').querySelector('canvas').getContext('2d').getImageData(0, 0, 400, 150).data;
+  check('the boxes are drawn', pixels.some((_, i) => i % 4 === 0 && pixels[i] === 0x2c && pixels[i + 1] === 0x5a && pixels[i + 2] === 0x45));
+  const red = frame.contentWindow.getComputedStyle($('fit')).color.match(/\d+/g).map(Number);
+  check('a wide label is marked', pixels.some((_, i) => i % 4 === 0 && red.every((v, n) => pixels[i + n] === v)), red.join());
+  type(rows()[0].querySelector('[title="Length mm"]'), '0');
+  check('boxes do not change the strip', lengthBefore.endsWith(status()), status());
+  rows()[20].dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  check('scrolls to the box of a label', Math.abs($('preview').scrollLeft - 20 * (21.1 * 180 / 25.4 + 14)) < 60, $('preview').scrollLeft);
+
   type(rows()[0].querySelector('[title="Size %"]'), '500');
   check('refuses a wrong size', /must be a whole number from 20 to 110/.test(status()) && $('print').disabled);
   type(rows()[0].querySelector('[title="Size %"]'), '100');
@@ -104,7 +121,9 @@ async function page() {
   await until(() => rows().length === 0, 'the empty list');
   check('nothing to print', $('print').disabled && !$('empty').hidden);
   $('add').click();
-  type(rows()[0].querySelector('input'), '10k');
+  type(rows()[0].querySelector('input'), '1');
+  check('a small label fits', $('fit').textContent === 'The label fits' && $('fit').className === '', $('fit').textContent);
+  type(rows()[0].querySelector('input'), '10k');    // one line is drawn large, so this is wider than a box
   type($('cut'), '2');
   if ($('print').disabled) {
     check('printing is locked in this version', status().includes('locked'), status());
@@ -154,7 +173,7 @@ async function page() {
   await until(() => $('connection').textContent === 'The printer disconnected', 'the lost connection');
 
   await load();
-  check('remembers the list and the settings', rows()[0].querySelector('input').value === '10k' && $('cut').value === '2');
+  check('remembers the list and the settings', rows()[0].querySelector('input').value === '10k' && $('cut').value === '2' && $('boxes').checked);
   localStorage.clear();
 }
 

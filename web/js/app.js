@@ -240,14 +240,38 @@ function update() {
   say(problem || summary(), problem !== null);
   $('print').disabled = !Printer.printingAllowed || busy !== null || problem !== null || drawn.length === 0;
   $('save').disabled = $('clear').disabled = labels.every(L.isEmpty) && labels.length < 2;
+  showFit();
   if (!wrong) {
     store.set('labels', labels);
-    store.set('settings', { gap: gap(), cut: cut() });
+    store.set('settings', { gap: gap(), cut: cut(), boxes: $('boxes').checked });
   }
   requestAnimationFrame(paint);
 }
 
 const ZOOM = 2, EDGE = 8;    // screen pixels per dot, and around the strip
+const BOX_ZOOM = 1, BOX_GAP = 14, CAPTION = 20;    // the same for labels on boxes, the space between boxes, and the height of the text below
+
+function showFit() {
+  const on = $('boxes').checked, all = strip.drawn.length, wide = strip.drawn.filter(l => !L.fitsBox(l, gap() ?? 0)).length;
+  $('preview').classList.toggle('boxes', on);
+  $('preview').setAttribute('aria-label', on ? 'Preview of the labels on SMD boxes' : 'Preview of the strip');
+  $('fit').hidden = !on || all === 0;
+  $('fit').className = wide > 0 ? 'problem' : '';
+  if (wide === 0) $('fit').textContent = all === 1 ? 'The label fits' : 'All ' + all + ' labels fit';
+  else $('fit').textContent = wide + ' of ' + count(all) + (wide === 1 ? ' is' : ' are') + ' wider than ' + L.BOX_MM.width + ' mm';
+}
+
+// Where each label is in the preview with boxes. A label that is too wide gets more room.
+function boxPlaces() {
+  const mm = L.DOTS_PER_MM * BOX_ZOOM, box = L.BOX_MM.width * mm, places = [];
+  let x = EDGE;
+  for (const label of strip.drawn) {
+    const width = L.cutWidth(label, gap() ?? 0) * mm, slot = Math.max(box, width);
+    places.push({ x, slot, width });
+    x += slot + BOX_GAP;
+  }
+  return { places, total: x - BOX_GAP + EDGE };
+}
 
 // The label as a canvas with one pixel per dot, made once.
 function picture(label) {
@@ -261,13 +285,16 @@ function picture(label) {
 
 function paint() {
   const box = $('preview'), canvas = box.querySelector('canvas'), g = canvas.getContext('2d');
-  $('length').style.width = strip.total * ZOOM + 2 * EDGE + 'px';
-  const width = box.clientWidth, height = L.HEAD * ZOOM + 2 * EDGE, sharp = devicePixelRatio || 1, x0 = EDGE - box.scrollLeft;
+  const boxes = $('boxes').checked ? boxPlaces() : null;
+  $('length').style.width = (boxes ? boxes.total : strip.total * ZOOM + 2 * EDGE) + 'px';
+  const width = box.clientWidth, sharp = devicePixelRatio || 1, x0 = EDGE - box.scrollLeft;
+  const height = boxes ? L.BOX_MM.height * L.DOTS_PER_MM * BOX_ZOOM + CAPTION + 2 * EDGE : L.HEAD * ZOOM + 2 * EDGE;
   canvas.style.width = width + 'px';
   canvas.style.height = height + 'px';
   canvas.width = Math.round(width * sharp);
   canvas.height = Math.round(height * sharp);
   g.scale(sharp, sharp);
+  if (boxes) return paintBoxes(g, boxes.places, width, box.scrollLeft);
   g.imageSmoothingEnabled = false;
   strip.drawn.forEach((label, i) => {
     const x = x0 + strip.at[i] * ZOOM;
@@ -279,9 +306,31 @@ function paint() {
     for (let y = 0; y < L.HEAD; y += 8) g.fillRect(x0 + row * ZOOM, EDGE + y * ZOOM, ZOOM, 4 * ZOOM);
 }
 
+// Every label on the lid of its own box, cut out of the tape. Red when it is too wide.
+function paintBoxes(g, places, visible, scrolled) {
+  const mm = L.DOTS_PER_MM * BOX_ZOOM, w = L.BOX_MM.width * mm, h = L.BOX_MM.height * mm, tape = L.TAPE_MM * mm;
+  const style = getComputedStyle($('preview')), text = style.color, bad = getComputedStyle($('fit')).color;
+  g.textAlign = 'center';
+  g.font = '600 13px ' + style.fontFamily;
+  strip.drawn.forEach((label, i) => {
+    const place = places[i], middle = place.x + place.slot / 2 - scrolled, fits = L.fitsBox(label, gap() ?? 0);
+    if (middle - place.slot > visible || middle + place.slot < 0) return;
+    g.fillStyle = '#2c5a45';
+    g.fillRect(middle - w / 2, EDGE, w, h);
+    g.fillStyle = '#fff';
+    g.fillRect(middle - place.width / 2, EDGE + (h - tape) / 2, place.width, tape);
+    g.drawImage(picture(label), middle - label.width * BOX_ZOOM / 2, EDGE + (h - L.HEAD * BOX_ZOOM) / 2, label.width * BOX_ZOOM, L.HEAD * BOX_ZOOM);
+    g.strokeStyle = fits ? '#7fc4a0' : bad;
+    g.lineWidth = 2;
+    g.strokeRect(middle - w / 2, EDGE, w, h);
+    g.fillStyle = fits ? text : bad;
+    g.fillText(L.cutWidth(label, gap() ?? 0).toFixed(1) + ' mm' + (fits ? '' : ', too wide'), middle, EDGE + h + CAPTION - 4);
+  });
+}
+
 function showInPreview(row) {
   const i = strip.row.indexOf(row);
-  if (i >= 0) $('preview').scrollTo({ left: strip.at[i] * ZOOM - 40 });
+  if (i >= 0) $('preview').scrollTo({ left: $('boxes').checked ? boxPlaces().places[i].x - 40 : strip.at[i] * ZOOM - 40 });
 }
 
 // ---- connection ----
@@ -410,7 +459,7 @@ $('clear').onclick = async () => {
   labels = [];
   showLabels();
 };
-$('gap').oninput = $('cut').onchange = update;
+$('gap').oninput = $('cut').onchange = $('boxes').onchange = update;
 $('preview').onscroll = () => requestAnimationFrame(paint);
 new ResizeObserver(() => requestAnimationFrame(paint)).observe($('preview'));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => requestAnimationFrame(paint));
@@ -426,6 +475,7 @@ const settings = store.get('settings');
 if (settings) {
   $('gap').value = settings.gap ?? 2;
   $('cut').value = settings.cut ?? L.CUT.between;
+  $('boxes').checked = settings.boxes === true;
 }
 $('help').open = store.get('labels') === null;
 $('version').textContent = VERSION && 'Version ' + VERSION;

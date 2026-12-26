@@ -4,6 +4,11 @@
 export const HEAD = 64;    // dots across the tape: 9 mm in the middle of the 12 mm tape
 export const DOTS_PER_MM = 180 / 25.4;    // measured on a real print with a ruler
 export const MAX_ROWS = 56000;    // 7.9 m; the print command cannot describe more than 65535 rows
+export const TAPE_MM = 12;
+export const BOX_MM = {
+  width: 21.1,
+  height: 17.5
+};    // room on the lid of an SMD box: width measured, height estimated from a photo
 export const BLANK_ENDS_CM = 5;
 export const ASK_FROM_CM = 30;
 export const LIMITS = {
@@ -72,6 +77,10 @@ export function buildStrip(labels, gapMm, cut) {
     for (let c = 0; c < 8; c++) data[row * 8 + c] |= 0xF0;
   return data;
 }
+
+// The width of a label after cutting, in mm with one decimal. Cuts are made in the middle of the space, where the cutting lines are.
+export const cutWidth = (label, gapMm) => Math.round((label.width + dots(gapMm)) / DOTS_PER_MM * 10) / 10;
+export const fitsBox = (label, gapMm) => cutWidth(label, gapMm) <= BOX_MM.width;
 
 export const tapeCm = rows => rows / DOTS_PER_MM / 10;
 
